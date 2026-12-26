@@ -1,6 +1,6 @@
 # 06: Reset an employee's password
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** 03 (Create and list employees), 05 (Limit failed login attempts)
 
