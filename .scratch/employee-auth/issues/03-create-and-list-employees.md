@@ -1,6 +1,6 @@
 # 03: Create and list employees
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** 01 (Seed the first admin and log in)
 
