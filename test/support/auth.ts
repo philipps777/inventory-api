@@ -7,6 +7,7 @@ import { employees } from "../../src/db/schema.js";
 import { seedAdmin } from "../../src/employees/seed-admin.js";
 
 export const PASSWORD = "correct horse battery";
+export const NEW_PASSWORD = "a brand new password";
 
 /** The seeded admin as the API returns it. */
 export const ADMIN = {
@@ -93,6 +94,18 @@ export function reactivateEmployee(
   id: number | string,
 ) {
   return request(app).post(`/employees/${id}/reactivate`).set("Cookie", cookie);
+}
+
+export function resetPassword(
+  app: Express,
+  cookie: string,
+  id: number | string,
+  body: object = { password: NEW_PASSWORD },
+) {
+  return request(app)
+    .put(`/employees/${id}/password`)
+    .set("Cookie", cookie)
+    .send(body);
 }
 
 export function setCookie(res: Response): string {

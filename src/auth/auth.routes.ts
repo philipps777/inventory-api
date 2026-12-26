@@ -55,7 +55,7 @@ export function loginRouter(
     );
     const token =
       employee?.active && passwordMatches
-        ? createSession(db, employee.id, readSessionCookie(req))
+        ? createSession(db, employee, readSessionCookie(req))
         : undefined;
     if (!employee || !token) {
       throw new ApiError(

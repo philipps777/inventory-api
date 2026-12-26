@@ -86,8 +86,13 @@ from the environment once the admin exists.
   deactivated. Their record is kept and their username stays taken. Admins
   cannot deactivate themselves. Admin only.
 - `POST /employees/:id/reactivate`: lets the employee log in again with their
-  previous password and returns `204`, also when they are already active. Old
+  current password and returns `204`, also when they are already active. Old
   sessions stay ended. Admin only.
+- `PUT /employees/:id/password`: takes `{"password"}` (12-128 characters), sets
+  it as the employee's new password and returns `204`. Ends all of the
+  employee's sessions at once and lifts a
+  [login block](#login-attempt-limit). Admins can reset their own password,
+  which logs them out too. A deactivated employee stays deactivated. Admin only.
 
 Every other route, including unknown ones, requires the `session` cookie. A
 session ends 7 days after login, regardless of activity, and an employee can be
@@ -98,7 +103,8 @@ logged in on several devices at once.
 After 5 failed logins for a username, every login for it returns `429` until 15
 minutes have passed since the first failure, even with the right password. The
 `Retry-After` header says how many seconds are left. Logins still being checked
-count as failed until they succeed, and a successful login clears the count.
+count as failed until they succeed. A successful login or a password reset
+clears the count.
 
 Unknown usernames are limited in the same way, and letter case is ignored.
 Employees who are already logged in are not affected. The counts are kept in

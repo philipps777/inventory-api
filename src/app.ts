@@ -24,7 +24,7 @@ export function createApp({ db, cookieSecure = true }: AppDeps): Express {
   // Everything below requires a session, including unknown routes.
   app.use(authenticate(db));
   app.use(authRouter(db, cookieSecure));
-  app.use(employeesRouter(db));
+  app.use(employeesRouter(db, loginAttempts));
 
   app.use(notFound);
   app.use(errorHandler);

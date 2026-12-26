@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setTimeout } from "node:timers/promises";
 import type { Express } from "express";
 import request from "supertest";
 import { createApp } from "../src/app.js";
+import { verifyPassword } from "../src/auth/password.js";
 import type { Db } from "../src/db/client.js";
 import {
   ADMIN,
@@ -13,13 +14,18 @@ import {
   listEmployees,
   login,
   me,
+  NEW_PASSWORD,
   reactivateEmployee,
+  resetPassword,
   sessionCookie,
   STOREKEEPER_INPUT,
 } from "./support/auth.js";
 
 // "1e0" and "0x1" would be the admin's id if parsed loosely.
 const UNKNOWN_IDS = ["999", "0", "-1", "1.5", "abc", "1e0", "0x1"];
+
+// Keeps the real implementation, but lets a test delay a password check.
+vi.mock("../src/auth/password.js", { spy: true });
 
 let db: Db;
 let app: Express;
@@ -316,6 +322,119 @@ describe("POST /employees/:id/reactivate", () => {
   });
 });
 
+describe("PUT /employees/:id/password", () => {
+  it("replaces the password", async () => {
+    const created = await createEmployee(app, admin, STOREKEEPER_INPUT);
+    const { username, password } = STOREKEEPER_INPUT;
+
+    const res = await resetPassword(app, admin, created.body.id);
+
+    expect(res.status).toBe(204);
+    expectError(
+      await login(app, { username, password }),
+      401,
+      "invalid_credentials",
+    );
+    const loggedIn = await login(app, { username, password: NEW_PASSWORD });
+    expect(loggedIn.status).toBe(200);
+    expect(loggedIn.body).toEqual(created.body);
+  });
+
+  it("ends all of the employee's sessions and no others", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    const phone = sessionCookie(await login(app, STOREKEEPER_INPUT));
+    const laptop = sessionCookie(await login(app, STOREKEEPER_INPUT));
+
+    expect((await resetPassword(app, admin, id)).status).toBe(204);
+
+    expectError(await me(app, phone), 401, "unauthenticated");
+    expectError(await me(app, laptop), 401, "unauthenticated");
+    expect((await me(app, admin)).status).toBe(200);
+  });
+
+  it("lifts a login block, so the employee can log in right away", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    const { username } = STOREKEEPER_INPUT;
+    for (let i = 0; i < 5; i++) {
+      await login(app, { username, password: "wrong" });
+    }
+    expectError(await login(app, STOREKEEPER_INPUT), 429, "too_many_attempts");
+
+    expect((await resetPassword(app, admin, id)).status).toBe(204);
+
+    const res = await login(app, { username, password: NEW_PASSWORD });
+    expect(res.status).toBe(200);
+  }, 15_000);
+
+  it("refuses a login with the old password that is being verified during the reset", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    // Hold the login's password check until the reset is done. Both take
+    // equally long, so timing alone would not decide which finishes first.
+    const verification = Promise.withResolvers<void>();
+    const verifying = Promise.withResolvers<void>();
+    vi.mocked(verifyPassword).mockImplementationOnce(async (...args) => {
+      const matches = await verifyPassword(...args);
+      verifying.resolve();
+      await verification.promise;
+      return matches;
+    });
+    const pendingLogin = login(app, STOREKEEPER_INPUT).then((res) => res);
+    await verifying.promise;
+
+    expect((await resetPassword(app, admin, id)).status).toBe(204);
+    verification.resolve();
+
+    const loggedIn = await pendingLogin;
+    expectError(loggedIn, 401, "invalid_credentials");
+    expect(loggedIn.get("Set-Cookie")).toBeUndefined();
+  });
+
+  it("lets an admin reset their own password, which logs them out", async () => {
+    const otherDevice = sessionCookie(await login(app));
+
+    expect((await resetPassword(app, admin, ADMIN.id)).status).toBe(204);
+
+    expectError(await me(app, admin), 401, "unauthenticated");
+    expectError(await me(app, otherDevice), 401, "unauthenticated");
+    const { username } = ADMIN;
+    const res = await login(app, { username, password: NEW_PASSWORD });
+    expect(res.status).toBe(200);
+  });
+
+  it("keeps a deactivated employee deactivated", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    const credentials = {
+      username: STOREKEEPER_INPUT.username,
+      password: NEW_PASSWORD,
+    };
+    await deactivateEmployee(app, admin, id);
+
+    expect((await resetPassword(app, admin, id)).status).toBe(204);
+
+    expect((await listEmployees(app, admin)).body[1].active).toBe(false);
+    expectError(await login(app, credentials), 401, "invalid_credentials");
+    await reactivateEmployee(app, admin, id);
+    expect((await login(app, credentials)).status).toBe(200);
+  });
+
+  it.each([
+    ["a missing password", {}],
+    ["a password that is too short", { password: "p".repeat(11) }],
+    ["a password that is too long", { password: "p".repeat(129) }],
+  ])("rejects %s and changes nothing", async (_name, body) => {
+    const res = await resetPassword(app, admin, ADMIN.id, body);
+
+    expectError(res, 400, "validation_error");
+    expect(res.body.error.message).toContain("password");
+    expect((await me(app, admin)).status).toBe(200);
+    expect((await login(app)).status).toBe(200);
+  });
+
+  it.each(UNKNOWN_IDS)("returns 404 for the unknown id %s", async (id) => {
+    expectError(await resetPassword(app, admin, id), 404, "not_found");
+  });
+});
+
 describe("access control", () => {
   it("refuses a storekeeper, who can still use other endpoints", async () => {
     const created = await createEmployee(app, admin, STOREKEEPER_INPUT);
@@ -340,6 +459,7 @@ describe("access control", () => {
         403,
         "forbidden",
       );
+      expectError(await resetPassword(app, storekeeper, id), 403, "forbidden");
     }
 
     const own = await me(app, storekeeper);

@@ -2,6 +2,7 @@ import express, { Router } from "express";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { currentEmployee, requireAdmin } from "../auth/authenticate.js";
+import type { LoginAttempts } from "../auth/login-attempts.js";
 import { hashPassword } from "../auth/password.js";
 import { deleteEmployeeSessions } from "../auth/sessions.js";
 import type { Db } from "../db/client.js";
@@ -21,6 +22,8 @@ const createEmployeeSchema = z.object({
   role: roleSchema,
   password: passwordSchema,
 });
+
+const resetPasswordSchema = z.object({ password: passwordSchema });
 
 function employeeNotFound(): ApiError {
   return new ApiError(404, "not_found", "Employee not found");
@@ -43,7 +46,7 @@ function setActive(db: Pick<Db, "update">, id: number, active: boolean): void {
   if (changes === 0) throw employeeNotFound();
 }
 
-export function employeesRouter(db: Db): Router {
+export function employeesRouter(db: Db, loginAttempts: LoginAttempts): Router {
   const router = Router();
 
   router.post("/employees", requireAdmin, express.json(), async (req, res) => {
@@ -92,6 +95,30 @@ export function employeesRouter(db: Db): Router {
     setActive(db, parseEmployeeId(req.params.id), true);
     res.status(204).end();
   });
+
+  router.put(
+    "/employees/:id/password",
+    requireAdmin,
+    express.json(),
+    async (req, res) => {
+      const id = parseEmployeeId(req.params.id);
+      const { password } = resetPasswordSchema.parse(req.body);
+      const passwordHash = await hashPassword(password);
+      const username = db.transaction((tx) => {
+        const [employee] = tx
+          .update(employees)
+          .set({ passwordHash })
+          .where(eq(employees.id, id))
+          .returning({ username: employees.username })
+          .all();
+        if (!employee) throw employeeNotFound();
+        deleteEmployeeSessions(tx, id);
+        return employee.username;
+      });
+      loginAttempts.clear(username);
+      res.status(204).end();
+    },
+  );
 
   return router;
 }

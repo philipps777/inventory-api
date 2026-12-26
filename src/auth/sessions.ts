@@ -15,24 +15,31 @@ function hashToken(token: string): string {
  * Starts a session and returns its token, which is not stored anywhere. Deletes
  * the session it replaces, if any, and all expired ones, so they do not pile up.
  *
- * Returns `undefined` and changes nothing if the employee is not active. The
- * check belongs here because they may be deactivated while their password is
- * being verified.
+ * Takes the employee as read before their password was verified. Returns
+ * `undefined` and changes nothing if they are no longer active or that password
+ * is no longer current. The check belongs here because they may be deactivated
+ * or have their password reset during the verification.
  */
 export function createSession(
   db: Db,
-  employeeId: number,
+  { id: employeeId, passwordHash }: Pick<Employee, "id" | "passwordHash">,
   replacedToken?: string,
 ): string | undefined {
   const token = randomBytes(TOKEN_BYTES).toString("base64url");
   const now = Date.now();
   return db.transaction((tx) => {
-    const activeEmployee = tx
+    const unchangedEmployee = tx
       .select({ id: employees.id })
       .from(employees)
-      .where(and(eq(employees.id, employeeId), eq(employees.active, true)))
+      .where(
+        and(
+          eq(employees.id, employeeId),
+          eq(employees.active, true),
+          eq(employees.passwordHash, passwordHash),
+        ),
+      )
       .get();
-    if (!activeEmployee) return undefined;
+    if (!unchangedEmployee) return undefined;
 
     if (replacedToken) deleteSession(tx, replacedToken);
     tx.delete(sessions)
