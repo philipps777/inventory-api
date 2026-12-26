@@ -1,6 +1,6 @@
 # 04: Deactivate and reactivate employees
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** 03 (Create and list employees)
 
