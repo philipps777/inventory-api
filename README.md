@@ -70,7 +70,8 @@ from the environment once the admin exists.
   `503 {"status":"error"}` when the database is unreachable. Public.
 - `POST /auth/login`: takes `{"username", "password"}`, returns `200` with the
   employee and sets the `session` cookie. Replaces the session the request
-  presents, if any; a failed login leaves it alone. Public.
+  presents, if any; a failed login leaves it alone. Failed logins are
+  [limited](#login-attempt-limit). Public.
 - `POST /auth/logout`: ends the current session, clears the cookie and returns
   `204`. The employee's other sessions keep working.
 - `GET /auth/me`: `200` with the logged-in employee.
@@ -91,6 +92,19 @@ from the environment once the admin exists.
 Every other route, including unknown ones, requires the `session` cookie. A
 session ends 7 days after login, regardless of activity, and an employee can be
 logged in on several devices at once.
+
+### Login attempt limit
+
+After 5 failed logins for a username, every login for it returns `429` until 15
+minutes have passed since the first failure, even with the right password. The
+`Retry-After` header says how many seconds are left. Logins still being checked
+count as failed until they succeed, and a successful login clears the count.
+
+Unknown usernames are limited in the same way, and letter case is ignored.
+Employees who are already logged in are not affected. The counts are kept in
+memory, so restarting the app clears them.
+
+### Employees and roles
 
 Every employee has one of two roles:
 
@@ -127,4 +141,5 @@ Apart from the health check, errors have one format, with a stable `code`:
 | `404`  | `not_found`              | Unknown route or employee, for authenticated requests    |
 | `409`  | `username_taken`         | The username belongs to any employee, active or not      |
 | `409`  | `cannot_deactivate_self` | An admin tries to deactivate themselves                  |
+| `429`  | `too_many_attempts`      | Too many failed logins; includes `Retry-After`           |
 | `500`  | `internal_error`         | Unexpected failure                                       |

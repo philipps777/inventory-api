@@ -6,6 +6,7 @@ import { employees } from "../db/schema.js";
 import { toEmployeeResponse } from "../employees/employee.js";
 import { ApiError } from "../http/errors.js";
 import { currentEmployee } from "./authenticate.js";
+import type { LoginAttempts } from "./login-attempts.js";
 import { DUMMY_PASSWORD_HASH, verifyPassword } from "./password.js";
 import {
   clearSessionCookie,
@@ -22,7 +23,11 @@ const loginSchema = z.object({
 });
 
 /** The public part of authentication: logging in. */
-export function loginRouter(db: Db, cookieSecure: boolean): Router {
+export function loginRouter(
+  db: Db,
+  loginAttempts: LoginAttempts,
+  cookieSecure: boolean,
+): Router {
   const router = Router();
 
   router.post("/auth/login", express.json(), async (req, res) => {
@@ -32,6 +37,16 @@ export function loginRouter(db: Db, cookieSecure: boolean): Router {
       .from(employees)
       .where(eq(employees.username, username))
       .get();
+
+    const retryAfter = loginAttempts.start(username);
+    if (retryAfter !== undefined) {
+      res.set("Retry-After", String(retryAfter));
+      throw new ApiError(
+        429,
+        "too_many_attempts",
+        "Too many failed logins. Try again later",
+      );
+    }
 
     // Always verify, so response time does not reveal which usernames exist.
     const passwordMatches = await verifyPassword(
@@ -50,6 +65,7 @@ export function loginRouter(db: Db, cookieSecure: boolean): Router {
       );
     }
 
+    loginAttempts.clear(username);
     setSessionCookie(res, token, cookieSecure);
     res.status(200).json(toEmployeeResponse(employee));
   });
