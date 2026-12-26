@@ -1,6 +1,6 @@
 # 05: Limit failed login attempts
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** 01 (Seed the first admin and log in)
 
