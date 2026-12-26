@@ -38,7 +38,11 @@ export function loginRouter(db: Db, cookieSecure: boolean): Router {
       password,
       employee?.passwordHash ?? DUMMY_PASSWORD_HASH,
     );
-    if (!employee || !employee.active || !passwordMatches) {
+    const token =
+      employee?.active && passwordMatches
+        ? createSession(db, employee.id, readSessionCookie(req))
+        : undefined;
+    if (!employee || !token) {
       throw new ApiError(
         401,
         "invalid_credentials",
@@ -46,7 +50,6 @@ export function loginRouter(db: Db, cookieSecure: boolean): Router {
       );
     }
 
-    const token = createSession(db, employee.id, readSessionCookie(req));
     setSessionCookie(res, token, cookieSecure);
     res.status(200).json(toEmployeeResponse(employee));
   });

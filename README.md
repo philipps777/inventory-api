@@ -80,6 +80,13 @@ from the environment once the admin exists.
   Admin only.
 - `GET /employees`: `200` with an array of all employees, including deactivated
   ones, ordered by `id`. Admin only.
+- `POST /employees/:id/deactivate`: ends all of the employee's sessions at once,
+  stops them from logging in and returns `204`, also when they are already
+  deactivated. Their record is kept and their username stays taken. Admins
+  cannot deactivate themselves. Admin only.
+- `POST /employees/:id/reactivate`: lets the employee log in again with their
+  previous password and returns `204`, also when they are already active. Old
+  sessions stay ended. Admin only.
 
 Every other route, including unknown ones, requires the `session` cookie. A
 session ends 7 days after login, regardless of activity, and an employee can be
@@ -111,12 +118,13 @@ Apart from the health check, errors have one format, with a stable `code`:
 { "error": { "code": "unauthenticated", "message": "Log in to continue" } }
 ```
 
-| Status | Code                  | When                                                     |
-| ------ | --------------------- | -------------------------------------------------------- |
-| `400`  | `validation_error`    | Invalid or malformed request body                        |
-| `401`  | `unauthenticated`     | No valid session                                         |
-| `401`  | `invalid_credentials` | Unknown username, wrong password or deactivated employee |
-| `403`  | `forbidden`           | A storekeeper calls an admin-only endpoint               |
-| `404`  | `not_found`           | Unknown route, for authenticated requests                |
-| `409`  | `username_taken`      | The username belongs to any employee, active or not      |
-| `500`  | `internal_error`      | Unexpected failure                                       |
+| Status | Code                     | When                                                     |
+| ------ | ------------------------ | -------------------------------------------------------- |
+| `400`  | `validation_error`       | Invalid or malformed request body                        |
+| `401`  | `unauthenticated`        | No valid session                                         |
+| `401`  | `invalid_credentials`    | Unknown username, wrong password or deactivated employee |
+| `403`  | `forbidden`              | A storekeeper calls an admin-only endpoint               |
+| `404`  | `not_found`              | Unknown route or employee, for authenticated requests    |
+| `409`  | `username_taken`         | The username belongs to any employee, active or not      |
+| `409`  | `cannot_deactivate_self` | An admin tries to deactivate themselves                  |
+| `500`  | `internal_error`         | Unexpected failure                                       |

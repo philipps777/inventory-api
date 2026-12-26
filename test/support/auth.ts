@@ -79,6 +79,22 @@ export function listEmployees(app: Express, cookie: string) {
   return request(app).get("/employees").set("Cookie", cookie);
 }
 
+export function deactivateEmployee(
+  app: Express,
+  cookie: string,
+  id: number | string,
+) {
+  return request(app).post(`/employees/${id}/deactivate`).set("Cookie", cookie);
+}
+
+export function reactivateEmployee(
+  app: Express,
+  cookie: string,
+  id: number | string,
+) {
+  return request(app).post(`/employees/${id}/reactivate`).set("Cookie", cookie);
+}
+
 export function setCookie(res: Response): string {
   const cookies = res.get("Set-Cookie") ?? [];
   expect(cookies).toHaveLength(1);

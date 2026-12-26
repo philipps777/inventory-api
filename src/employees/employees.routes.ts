@@ -1,7 +1,9 @@
 import express, { Router } from "express";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { requireAdmin } from "../auth/authenticate.js";
+import { currentEmployee, requireAdmin } from "../auth/authenticate.js";
 import { hashPassword } from "../auth/password.js";
+import { deleteEmployeeSessions } from "../auth/sessions.js";
 import type { Db } from "../db/client.js";
 import { employees } from "../db/schema.js";
 import { ApiError } from "../http/errors.js";
@@ -19,6 +21,27 @@ const createEmployeeSchema = z.object({
   role: roleSchema,
   password: passwordSchema,
 });
+
+function employeeNotFound(): ApiError {
+  return new ApiError(404, "not_found", "Employee not found");
+}
+
+/** An id that could never belong to an employee is simply not found. */
+function parseEmployeeId(id: unknown): number {
+  if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
+    throw employeeNotFound();
+  }
+  return Number(id);
+}
+
+function setActive(db: Pick<Db, "update">, id: number, active: boolean): void {
+  const { changes } = db
+    .update(employees)
+    .set({ active })
+    .where(eq(employees.id, id))
+    .run();
+  if (changes === 0) throw employeeNotFound();
+}
 
 export function employeesRouter(db: Db): Router {
   const router = Router();
@@ -47,6 +70,27 @@ export function employeesRouter(db: Db): Router {
   router.get("/employees", requireAdmin, (_req, res) => {
     const all = db.select().from(employees).orderBy(employees.id).all();
     res.status(200).json(all.map(toEmployeeResponse));
+  });
+
+  router.post("/employees/:id/deactivate", requireAdmin, (req, res) => {
+    const id = parseEmployeeId(req.params.id);
+    if (id === currentEmployee(res).id) {
+      throw new ApiError(
+        409,
+        "cannot_deactivate_self",
+        "You cannot deactivate yourself",
+      );
+    }
+    db.transaction((tx) => {
+      setActive(tx, id, false);
+      deleteEmployeeSessions(tx, id);
+    });
+    res.status(204).end();
+  });
+
+  router.post("/employees/:id/reactivate", requireAdmin, (req, res) => {
+    setActive(db, parseEmployeeId(req.params.id), true);
+    res.status(204).end();
   });
 
   return router;

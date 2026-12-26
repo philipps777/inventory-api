@@ -14,15 +14,26 @@ function hashToken(token: string): string {
 /**
  * Starts a session and returns its token, which is not stored anywhere. Deletes
  * the session it replaces, if any, and all expired ones, so they do not pile up.
+ *
+ * Returns `undefined` and changes nothing if the employee is not active. The
+ * check belongs here because they may be deactivated while their password is
+ * being verified.
  */
 export function createSession(
   db: Db,
   employeeId: number,
   replacedToken?: string,
-): string {
+): string | undefined {
   const token = randomBytes(TOKEN_BYTES).toString("base64url");
   const now = Date.now();
-  db.transaction((tx) => {
+  return db.transaction((tx) => {
+    const activeEmployee = tx
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(eq(employees.id, employeeId), eq(employees.active, true)))
+      .get();
+    if (!activeEmployee) return undefined;
+
     if (replacedToken) deleteSession(tx, replacedToken);
     tx.delete(sessions)
       .where(lte(sessions.expiresAt, new Date(now)))
@@ -34,8 +45,8 @@ export function createSession(
         expiresAt: new Date(now + SESSION_DURATION_MS),
       })
       .run();
+    return token;
   });
-  return token;
 }
 
 /** Ends the session the token belongs to, if there is one. */
@@ -43,6 +54,14 @@ export function deleteSession(db: Pick<Db, "delete">, token: string): void {
   db.delete(sessions)
     .where(eq(sessions.tokenHash, hashToken(token)))
     .run();
+}
+
+/** Ends all of the employee's sessions, on every device. */
+export function deleteEmployeeSessions(
+  db: Pick<Db, "delete">,
+  employeeId: number,
+): void {
+  db.delete(sessions).where(eq(sessions.employeeId, employeeId)).run();
 }
 
 /** The employee whose unexpired session the token belongs to. */

@@ -1,21 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { setTimeout } from "node:timers/promises";
 import type { Express } from "express";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import type { Db } from "../src/db/client.js";
-import { employees } from "../src/db/schema.js";
 import {
   ADMIN,
   createDbWithAdmin,
   createEmployee,
+  deactivateEmployee,
   expectError,
   listEmployees,
   login,
   me,
+  reactivateEmployee,
   sessionCookie,
   STOREKEEPER_INPUT,
 } from "./support/auth.js";
+
+// "1e0" and "0x1" would be the admin's id if parsed loosely.
+const UNKNOWN_IDS = ["999", "0", "-1", "1.5", "abc", "1e0", "0x1"];
 
 let db: Db;
 let app: Express;
@@ -167,10 +171,7 @@ describe("GET /employees", () => {
       ...STOREKEEPER_INPUT,
       username: "bohdan",
     });
-    db.update(employees)
-      .set({ active: false })
-      .where(eq(employees.username, "zoe"))
-      .run();
+    await deactivateEmployee(app, admin, zoe.body.id);
 
     const res = await listEmployees(app, admin);
 
@@ -180,6 +181,138 @@ describe("GET /employees", () => {
       { ...zoe.body, active: false },
       bohdan.body,
     ]);
+  });
+});
+
+describe("POST /employees/:id/deactivate", () => {
+  it("ends all of the employee's sessions and no others", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    const phone = sessionCookie(await login(app, STOREKEEPER_INPUT));
+    const laptop = sessionCookie(await login(app, STOREKEEPER_INPUT));
+
+    const res = await deactivateEmployee(app, admin, id);
+
+    expect(res.status).toBe(204);
+    expectError(await me(app, phone), 401, "unauthenticated");
+    expectError(await me(app, laptop), 401, "unauthenticated");
+    expect((await me(app, admin)).status).toBe(200);
+  });
+
+  it("keeps the employee in the list and their username taken", async () => {
+    const created = await createEmployee(app, admin, STOREKEEPER_INPUT);
+
+    await deactivateEmployee(app, admin, created.body.id);
+
+    expect((await listEmployees(app, admin)).body).toEqual([
+      ADMIN,
+      { ...created.body, active: false },
+    ]);
+    expectError(
+      await createEmployee(app, admin, STOREKEEPER_INPUT),
+      409,
+      "username_taken",
+    );
+  });
+
+  it("refuses the employee's login like a wrong password", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    const { username } = STOREKEEPER_INPUT;
+    const wrong = await login(app, { username, password: "wrong" });
+
+    await deactivateEmployee(app, admin, id);
+
+    const res = await login(app, STOREKEEPER_INPUT);
+    expectError(res, 401, "invalid_credentials");
+    expect(res.body).toEqual(wrong.body);
+    expect(res.get("Set-Cookie")).toBeUndefined();
+  });
+
+  it("refuses a login that is being verified during the deactivation", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    const finished: string[] = [];
+    const pendingLogin = login(app, STOREKEEPER_INPUT).then((res) => {
+      finished.push("login");
+      return res;
+    });
+    // Long enough for the login to start verifying the password, and much
+    // shorter than the verification itself.
+    await setTimeout(30);
+
+    const res = await deactivateEmployee(app, admin, id);
+    finished.push("deactivation");
+
+    expect(res.status).toBe(204);
+    const loggedIn = await pendingLogin;
+    expect(finished).toEqual(["deactivation", "login"]);
+    expectError(loggedIn, 401, "invalid_credentials");
+    expect(loggedIn.get("Set-Cookie")).toBeUndefined();
+  });
+
+  it("changes nothing when repeated", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    await deactivateEmployee(app, admin, id);
+
+    expect((await deactivateEmployee(app, admin, id)).status).toBe(204);
+
+    expect((await listEmployees(app, admin)).body[1].active).toBe(false);
+  });
+
+  it("refuses an admin who deactivates themselves, and keeps them logged in", async () => {
+    const res = await deactivateEmployee(app, admin, ADMIN.id);
+
+    expectError(res, 409, "cannot_deactivate_self");
+    const own = await me(app, admin);
+    expect(own.status).toBe(200);
+    expect(own.body.active).toBe(true);
+  });
+
+  it("deactivates another admin, who loses access at once", async () => {
+    const other = { ...STOREKEEPER_INPUT, role: "admin" };
+    const { id } = (await createEmployee(app, admin, other)).body;
+    const otherAdmin = sessionCookie(await login(app, other));
+
+    expect((await deactivateEmployee(app, admin, id)).status).toBe(204);
+
+    expectError(
+      await deactivateEmployee(app, otherAdmin, ADMIN.id),
+      401,
+      "unauthenticated",
+    );
+  });
+
+  it.each(UNKNOWN_IDS)("returns 404 for the unknown id %s", async (id) => {
+    expectError(await deactivateEmployee(app, admin, id), 404, "not_found");
+  });
+});
+
+describe("POST /employees/:id/reactivate", () => {
+  it("lets the employee log in again, without restoring old sessions", async () => {
+    const created = await createEmployee(app, admin, STOREKEEPER_INPUT);
+    const { id } = created.body;
+    const old = sessionCookie(await login(app, STOREKEEPER_INPUT));
+    await deactivateEmployee(app, admin, id);
+
+    const res = await reactivateEmployee(app, admin, id);
+
+    expect(res.status).toBe(204);
+    expectError(await me(app, old), 401, "unauthenticated");
+    const loggedIn = await login(app, STOREKEEPER_INPUT);
+    expect(loggedIn.status).toBe(200);
+    expect(loggedIn.body).toEqual(created.body);
+    expect((await me(app, sessionCookie(loggedIn))).status).toBe(200);
+  });
+
+  it("changes nothing for an active employee, who stays logged in", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    const storekeeper = sessionCookie(await login(app, STOREKEEPER_INPUT));
+
+    expect((await reactivateEmployee(app, admin, id)).status).toBe(204);
+
+    expect((await me(app, storekeeper)).status).toBe(200);
+  });
+
+  it.each(UNKNOWN_IDS)("returns 404 for the unknown id %s", async (id) => {
+    expectError(await reactivateEmployee(app, admin, id), 404, "not_found");
   });
 });
 
@@ -196,6 +329,18 @@ describe("access control", () => {
     // The role is checked before the body.
     expectError(await createEmployee(app, storekeeper, {}), 403, "forbidden");
     expectError(await listEmployees(app, storekeeper), 403, "forbidden");
+    for (const id of [ADMIN.id, created.body.id, 999]) {
+      expectError(
+        await deactivateEmployee(app, storekeeper, id),
+        403,
+        "forbidden",
+      );
+      expectError(
+        await reactivateEmployee(app, storekeeper, id),
+        403,
+        "forbidden",
+      );
+    }
 
     const own = await me(app, storekeeper);
     expect(own.status).toBe(200);
