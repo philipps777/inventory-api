@@ -13,37 +13,94 @@ behind this stack.
 
 ```sh
 npm install
-cp .env.example .env   # optional
+cp .env.example .env   # then fill in the ADMIN_* variables
+npm run seed:admin     # create the first admin
 npm run dev
 curl http://localhost:3000/health   # {"status":"ok"}
 ```
 
 ## Configuration
 
-| Variable        | Default               | Description             |
-| --------------- | --------------------- | ----------------------- |
-| `PORT`          | `3000`                | HTTP port               |
-| `DATABASE_PATH` | `./data/inventory.db` | Path to the SQLite file |
+| Variable         | Default               | Description                                                                                           |
+| ---------------- | --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `PORT`           | `3000`                | HTTP port                                                                                             |
+| `DATABASE_PATH`  | `./data/inventory.db` | Path to the SQLite file                                                                               |
+| `COOKIE_SECURE`  | `true`                | `true` or `false`: whether the session cookie is sent over HTTPS only                                 |
+| `ADMIN_USERNAME` | none                  | Username of the first admin: 3-32 characters from `a-z`, `0-9`, `.`, `_`, `-`; letter case is ignored |
+| `ADMIN_PASSWORD` | none                  | Password of the first admin: 12-128 characters                                                        |
+| `ADMIN_NAME`     | none                  | Display name of the first admin: 1-100 characters                                                     |
 
 The app reads variables from the environment and, if present, from `.env`.
+Only the seed scripts use the `ADMIN_*` variables.
+
+Production must be served over HTTPS with `COOKIE_SECURE` left at `true`. Over
+plain HTTP, browsers do not keep a secure cookie and logging in appears to have
+no effect, so set `COOKIE_SECURE=false` for local development.
 
 ## Scripts
 
-| Command               | Description                                      |
-| --------------------- | ------------------------------------------------ |
-| `npm run dev`         | Start the server in watch mode                   |
-| `npm run build`       | Compile to `dist/`                               |
-| `npm start`           | Run the compiled server                          |
-| `npm test`            | Run the test suite                               |
-| `npm run typecheck`   | Type-check without emitting                      |
-| `npm run lint`        | Lint with ESLint                                 |
-| `npm run format`      | Format with Prettier                             |
-| `npm run db:generate` | Generate a SQL migration from `src/db/schema.ts` |
-| `npm run db:migrate`  | Apply migrations to `DATABASE_PATH`              |
+| Command                   | Description                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------- |
+| `npm run dev`             | Start the server in watch mode                                                                |
+| `npm run build`           | Compile to `dist/`                                                                            |
+| `npm start`               | Run the compiled server                                                                       |
+| `npm run seed:admin`      | Create the first admin, from source                                                           |
+| `npm run seed:admin:prod` | The same from the production build (`npm run build` first); needs no development dependencies |
+| `npm test`                | Run the test suite                                                                            |
+| `npm run typecheck`       | Type-check without emitting                                                                   |
+| `npm run lint`            | Lint with ESLint                                                                              |
+| `npm run format`          | Format with Prettier                                                                          |
+| `npm run db:generate`     | Generate a SQL migration from `src/db/schema.ts`                                              |
+| `npm run db:migrate`      | Apply migrations to `DATABASE_PATH`                                                           |
 
 The server also applies pending migrations on startup.
+
+### Creating the first admin
+
+There is no public registration. The seed scripts apply pending migrations and
+create an admin from the `ADMIN_*` variables. If any admin exists, even a
+deactivated one, they change nothing and exit with code 0, so they are safe to
+run on every deployment. Missing or invalid input, or a username that belongs to
+a storekeeper, makes them exit with a non-zero code. Remove `ADMIN_PASSWORD`
+from the environment once the admin exists.
 
 ## Endpoints
 
 - `GET /health`: `200 {"status":"ok"}` when the server and database are up,
-  `503 {"status":"error"}` when the database is unreachable.
+  `503 {"status":"error"}` when the database is unreachable. Public.
+- `POST /auth/login`: takes `{"username", "password"}`, returns `200` with the
+  employee and sets the `session` cookie. Public.
+- `GET /auth/me`: `200` with the logged-in employee.
+
+Every other route, including unknown ones, requires the `session` cookie. A
+session ends 7 days after login, regardless of activity, and an employee can be
+logged in on several devices at once.
+
+An employee looks like this:
+
+```json
+{
+  "id": 1,
+  "username": "olena",
+  "name": "Olena K.",
+  "role": "admin",
+  "active": true,
+  "createdAt": "2026-12-26T09:00:00.000Z"
+}
+```
+
+### Errors
+
+Apart from the health check, errors have one format, with a stable `code`:
+
+```json
+{ "error": { "code": "unauthenticated", "message": "Log in to continue" } }
+```
+
+| Status | Code                  | When                                                     |
+| ------ | --------------------- | -------------------------------------------------------- |
+| `400`  | `validation_error`    | Invalid or malformed request body                        |
+| `401`  | `unauthenticated`     | No valid session                                         |
+| `401`  | `invalid_credentials` | Unknown username, wrong password or deactivated employee |
+| `404`  | `not_found`           | Unknown route, for authenticated requests                |
+| `500`  | `internal_error`      | Unexpected failure                                       |

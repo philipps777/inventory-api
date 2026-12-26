@@ -8,7 +8,8 @@ const config = loadConfig();
 const db = createDb(config.databasePath);
 runMigrations(db);
 
-const server = createApp({ db }).listen(config.port, () => {
+const app = createApp({ db, cookieSecure: config.cookieSecure });
+const server = app.listen(config.port, () => {
   console.log(`inventory-api listening on http://localhost:${config.port}`);
 });
 

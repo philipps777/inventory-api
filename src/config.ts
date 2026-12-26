@@ -1,6 +1,8 @@
 export interface Config {
   port: number;
   databasePath: string;
+  /** Whether the session cookie is sent over HTTPS only. */
+  cookieSecure: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -9,8 +11,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid PORT: ${env.PORT}`);
   }
 
+  const cookieSecure = env.COOKIE_SECURE ?? "true";
+  if (cookieSecure !== "true" && cookieSecure !== "false") {
+    throw new Error(
+      `Invalid COOKIE_SECURE: "${cookieSecure}" (expected "true" or "false")`,
+    );
+  }
+
   return {
     port,
     databasePath: env.DATABASE_PATH ?? "./data/inventory.db",
+    cookieSecure: cookieSecure === "true",
   };
 }
