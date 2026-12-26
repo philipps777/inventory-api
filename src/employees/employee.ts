@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { employees } from "../db/schema.js";
+import { employees } from "../db/schema.js";
 
 export type Employee = typeof employees.$inferSelect;
 
@@ -21,6 +21,11 @@ export const passwordSchema = z
   .string("is required")
   .min(12, "must be at least 12 characters")
   .max(128, "must be at most 128 characters");
+
+export const roleSchema = z.enum(
+  employees.role.enumValues,
+  "must be 'admin' or 'storekeeper'",
+);
 
 /** The employee as the API returns it: everything but the password hash. */
 export function toEmployeeResponse(employee: Employee) {

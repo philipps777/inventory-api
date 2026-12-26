@@ -22,3 +22,14 @@ export function authenticate(db: Db): RequestHandler {
 export function currentEmployee(res: Response): Employee {
   return res.locals.employee as Employee;
 }
+
+/**
+ * Marks a route as admin-only. Routes without it are open to every logged-in
+ * employee.
+ */
+export const requireAdmin: RequestHandler = (_req, res, next) => {
+  if (currentEmployee(res).role !== "admin") {
+    throw new ApiError(403, "forbidden", "Only admins can do this");
+  }
+  next();
+};

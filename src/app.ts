@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 import { authRouter, loginRouter } from "./auth/auth.routes.js";
 import { authenticate } from "./auth/authenticate.js";
 import type { Db } from "./db/client.js";
+import { employeesRouter } from "./employees/employees.routes.js";
 import { healthRouter } from "./health/health.routes.js";
 import { errorHandler, notFound } from "./http/errors.js";
 
@@ -21,6 +22,7 @@ export function createApp({ db, cookieSecure = true }: AppDeps): Express {
   // Everything below requires a session, including unknown routes.
   app.use(authenticate(db));
   app.use(authRouter(db, cookieSecure));
+  app.use(employeesRouter(db));
 
   app.use(notFound);
   app.use(errorHandler);

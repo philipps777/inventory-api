@@ -64,6 +64,21 @@ export function logout(app: Express, cookie: string) {
   return request(app).post("/auth/logout").set("Cookie", cookie);
 }
 
+export const STOREKEEPER_INPUT = {
+  username: "taras",
+  name: "Taras S.",
+  role: "storekeeper",
+  password: "taras has a password",
+};
+
+export function createEmployee(app: Express, cookie: string, body: object) {
+  return request(app).post("/employees").set("Cookie", cookie).send(body);
+}
+
+export function listEmployees(app: Express, cookie: string) {
+  return request(app).get("/employees").set("Cookie", cookie);
+}
+
 export function setCookie(res: Response): string {
   const cookies = res.get("Set-Cookie") ?? [];
   expect(cookies).toHaveLength(1);

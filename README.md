@@ -74,10 +74,21 @@ from the environment once the admin exists.
 - `POST /auth/logout`: ends the current session, clears the cookie and returns
   `204`. The employee's other sessions keep working.
 - `GET /auth/me`: `200` with the logged-in employee.
+- `POST /employees`: takes `{"username", "name", "role", "password"}` and returns
+  `201` with the created employee, who can log in right away. The rules are the
+  same as for the `ADMIN_*` variables; `role` is `admin` or `storekeeper`.
+  Admin only.
+- `GET /employees`: `200` with an array of all employees, including deactivated
+  ones, ordered by `id`. Admin only.
 
 Every other route, including unknown ones, requires the `session` cookie. A
 session ends 7 days after login, regardless of activity, and an employee can be
 logged in on several devices at once.
+
+Every employee has one of two roles:
+
+- A **storekeeper** can use every endpoint that is not marked admin only.
+- An **admin** can also manage employees.
 
 An employee looks like this:
 
@@ -105,5 +116,7 @@ Apart from the health check, errors have one format, with a stable `code`:
 | `400`  | `validation_error`    | Invalid or malformed request body                        |
 | `401`  | `unauthenticated`     | No valid session                                         |
 | `401`  | `invalid_credentials` | Unknown username, wrong password or deactivated employee |
+| `403`  | `forbidden`           | A storekeeper calls an admin-only endpoint               |
 | `404`  | `not_found`           | Unknown route, for authenticated requests                |
+| `409`  | `username_taken`      | The username belongs to any employee, active or not      |
 | `500`  | `internal_error`      | Unexpected failure                                       |
