@@ -1,6 +1,6 @@
 # 01: Seed the first admin and log in
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** None (can start immediately)
 
