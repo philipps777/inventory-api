@@ -7,8 +7,12 @@ import { toEmployeeResponse } from "../employees/employee.js";
 import { ApiError } from "../http/errors.js";
 import { currentEmployee } from "./authenticate.js";
 import { DUMMY_PASSWORD_HASH, verifyPassword } from "./password.js";
-import { setSessionCookie } from "./session-cookie.js";
-import { createSession } from "./sessions.js";
+import {
+  clearSessionCookie,
+  readSessionCookie,
+  setSessionCookie,
+} from "./session-cookie.js";
+import { createSession, deleteSession } from "./sessions.js";
 
 // Deliberately looser than the rules for creating an employee: a value that
 // could never belong to one gets the ordinary `invalid_credentials`.
@@ -42,7 +46,8 @@ export function loginRouter(db: Db, cookieSecure: boolean): Router {
       );
     }
 
-    setSessionCookie(res, createSession(db, employee.id), cookieSecure);
+    const token = createSession(db, employee.id, readSessionCookie(req));
+    setSessionCookie(res, token, cookieSecure);
     res.status(200).json(toEmployeeResponse(employee));
   });
 
@@ -50,8 +55,15 @@ export function loginRouter(db: Db, cookieSecure: boolean): Router {
 }
 
 /** The part of authentication that requires a session. */
-export function authRouter(): Router {
+export function authRouter(db: Db, cookieSecure: boolean): Router {
   const router = Router();
+
+  router.post("/auth/logout", (req, res) => {
+    const token = readSessionCookie(req);
+    if (token) deleteSession(db, token);
+    clearSessionCookie(res, cookieSecure);
+    res.status(204).end();
+  });
 
   router.get("/auth/me", (_req, res) => {
     res.status(200).json(toEmployeeResponse(currentEmployee(res)));

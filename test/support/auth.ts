@@ -51,8 +51,17 @@ export function login(
   return request(app).post("/auth/login").send(credentials);
 }
 
+/** Logs in from a browser that already has a session cookie. */
+export function loginAgain(app: Express, cookie: string, credentials?: object) {
+  return login(app, credentials).set("Cookie", cookie);
+}
+
 export function me(app: Express, cookie: string) {
   return request(app).get("/auth/me").set("Cookie", cookie);
+}
+
+export function logout(app: Express, cookie: string) {
+  return request(app).post("/auth/logout").set("Cookie", cookie);
 }
 
 export function setCookie(res: Response): string {

@@ -3,13 +3,17 @@ import type { Express } from "express";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import type { Db } from "../src/db/client.js";
+import { sessions } from "../src/db/schema.js";
 import {
   ADMIN,
   createDbWithAdmin,
   expectError,
   login,
+  loginAgain,
+  logout,
   me,
   sessionCookie,
+  setCookie,
 } from "./support/auth.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -66,6 +70,101 @@ describe("GET /auth/me", () => {
 
     vi.setSystemTime(loggedInAt + 7 * DAY_MS);
     expectError(await me(app, cookie), 401, "unauthenticated");
+  });
+});
+
+describe("POST /auth/logout", () => {
+  it("ends the current session and clears the cookie", async () => {
+    const cookie = sessionCookie(await login(app));
+
+    const res = await logout(app, cookie);
+
+    expect(res.status).toBe(204);
+    const attributes = setCookie(res).split("; ");
+    expect(attributes).toEqual(
+      expect.arrayContaining([
+        "session=",
+        "Path=/",
+        "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+      ]),
+    );
+    expectError(await me(app, cookie), 401, "unauthenticated");
+  });
+
+  it.each([true, false])(
+    "clears the cookie with the Secure setting it was set with (%s)",
+    async (cookieSecure) => {
+      app = createApp({ db, cookieSecure });
+      const cookie = sessionCookie(await login(app));
+
+      const cleared = setCookie(await logout(app, cookie)).split("; ");
+
+      expect(cleared.includes("Secure")).toBe(cookieSecure);
+    },
+  );
+
+  it("keeps the employee's other sessions", async () => {
+    const phone = sessionCookie(await login(app));
+    const laptop = sessionCookie(await login(app));
+
+    await logout(app, phone);
+
+    expectError(await me(app, phone), 401, "unauthenticated");
+    expect((await me(app, laptop)).status).toBe(200);
+  });
+
+  it("refuses a request without a valid session", async () => {
+    const cookie = sessionCookie(await login(app));
+    await logout(app, cookie);
+
+    expectError(
+      await request(app).post("/auth/logout"),
+      401,
+      "unauthenticated",
+    );
+    expectError(await logout(app, cookie), 401, "unauthenticated");
+  });
+});
+
+describe("logging in again", () => {
+  it("replaces the session the browser presents, and no other", async () => {
+    const otherDevice = sessionCookie(await login(app));
+    const old = sessionCookie(await login(app));
+
+    const current = sessionCookie(await loginAgain(app, old));
+
+    expectError(await me(app, old), 401, "unauthenticated");
+    expect((await me(app, current)).status).toBe(200);
+    expect((await me(app, otherDevice)).status).toBe(200);
+  });
+
+  it("keeps the presented session when the login fails", async () => {
+    const cookie = sessionCookie(await login(app));
+
+    const res = await loginAgain(app, cookie, {
+      username: "olena",
+      password: "wrong",
+    });
+
+    expectError(res, 401, "invalid_credentials");
+    expect(res.get("Set-Cookie")).toBeUndefined();
+    expect((await me(app, cookie)).status).toBe(200);
+  });
+
+  it("deletes all expired sessions from the database", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+    await login(app);
+    await login(app);
+    vi.setSystemTime(start + DAY_MS);
+    const unexpired = sessionCookie(await login(app));
+
+    vi.setSystemTime(start + 7 * DAY_MS);
+    await login(app);
+
+    // Expired sessions are refused either way, so only the table shows this.
+    expect(db.select().from(sessions).all()).toHaveLength(2);
+    expect((await me(app, unexpired)).status).toBe(200);
   });
 });
 

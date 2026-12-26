@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lte } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { employees, sessions } from "../db/schema.js";
 import type { Employee } from "../employees/employee.js";
@@ -11,17 +11,38 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** Starts a session and returns its token, which is not stored anywhere. */
-export function createSession(db: Db, employeeId: number): string {
+/**
+ * Starts a session and returns its token, which is not stored anywhere. Deletes
+ * the session it replaces, if any, and all expired ones, so they do not pile up.
+ */
+export function createSession(
+  db: Db,
+  employeeId: number,
+  replacedToken?: string,
+): string {
   const token = randomBytes(TOKEN_BYTES).toString("base64url");
-  db.insert(sessions)
-    .values({
-      tokenHash: hashToken(token),
-      employeeId,
-      expiresAt: new Date(Date.now() + SESSION_DURATION_MS),
-    })
-    .run();
+  const now = Date.now();
+  db.transaction((tx) => {
+    if (replacedToken) deleteSession(tx, replacedToken);
+    tx.delete(sessions)
+      .where(lte(sessions.expiresAt, new Date(now)))
+      .run();
+    tx.insert(sessions)
+      .values({
+        tokenHash: hashToken(token),
+        employeeId,
+        expiresAt: new Date(now + SESSION_DURATION_MS),
+      })
+      .run();
+  });
   return token;
+}
+
+/** Ends the session the token belongs to, if there is one. */
+export function deleteSession(db: Pick<Db, "delete">, token: string): void {
+  db.delete(sessions)
+    .where(eq(sessions.tokenHash, hashToken(token)))
+    .run();
 }
 
 /** The employee whose unexpired session the token belongs to. */

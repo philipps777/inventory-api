@@ -69,7 +69,10 @@ from the environment once the admin exists.
 - `GET /health`: `200 {"status":"ok"}` when the server and database are up,
   `503 {"status":"error"}` when the database is unreachable. Public.
 - `POST /auth/login`: takes `{"username", "password"}`, returns `200` with the
-  employee and sets the `session` cookie. Public.
+  employee and sets the `session` cookie. Replaces the session the request
+  presents, if any; a failed login leaves it alone. Public.
+- `POST /auth/logout`: ends the current session, clears the cookie and returns
+  `204`. The employee's other sessions keep working.
 - `GET /auth/me`: `200` with the logged-in employee.
 
 Every other route, including unknown ones, requires the `session` cookie. A
