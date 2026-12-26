@@ -21,6 +21,12 @@ Default vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 - Write commit messages in English, using Conventional Commits.
 - Every commit for a ticket names its number and slug, e.g. `feat(01-register): add user registration endpoint` or `chore(01-register): mark ticket as done`.
 
+### Finished features
+
+A feature is finished when every ticket in `.scratch/<feature>/issues/` has `Status: done`. Check with `grep -rn "^Status:" .scratch/*/issues/`; ignore the `Status:` line in `spec.md`, which is not updated on completion.
+
+For finished features, learn the behaviour from the code, tests, `GLOSSARY.md` and `docs/adr/`. Do not read their `spec.md` or tickets, so context isn't spent on modules that are already implemented. Open them only when the user explicitly asks.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
