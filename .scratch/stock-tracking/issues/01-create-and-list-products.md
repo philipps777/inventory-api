@@ -1,6 +1,6 @@
 # 01: Create and list products
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** An employee of either role can create a product with a name, an SKU and a unit, and see it in the list of products. The SKU is unique regardless of letter case. See the Validation, API and Errors sections of the [spec](../spec.md).
 
