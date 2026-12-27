@@ -18,3 +18,24 @@ export function createProduct(
 export function listProducts(app: Express, cookie: string) {
   return request(app).get("/products").set("Cookie", cookie);
 }
+
+export function recordMovement(
+  app: Express,
+  cookie: string,
+  productId: number | string,
+  body: object,
+) {
+  return request(app)
+    .post(`/products/${productId}/movements`)
+    .set("Cookie", cookie)
+    .send(body);
+}
+
+/** The stock of a product as the product list shows it. */
+export async function stockOf(app: Express, cookie: string, productId: number) {
+  const res = await listProducts(app, cookie);
+  const product = (res.body as { id: number; stock: number }[]).find(
+    ({ id }) => id === productId,
+  );
+  return product?.stock;
+}

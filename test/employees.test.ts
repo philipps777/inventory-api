@@ -19,10 +19,8 @@ import {
   resetPassword,
   sessionCookie,
   STOREKEEPER_INPUT,
+  UNKNOWN_IDS,
 } from "./support/auth.js";
-
-// "1e0" and "0x1" would be the admin's id if parsed loosely.
-const UNKNOWN_IDS = ["999", "0", "-1", "1.5", "abc", "1e0", "0x1"];
 
 // Keeps the real implementation, but lets a test delay a password check.
 vi.mock("../src/auth/password.js", { spy: true });

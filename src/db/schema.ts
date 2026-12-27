@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const employees = sqliteTable("employees", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -32,3 +32,27 @@ export const products = sqliteTable("products", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+/** Never updated or deleted. A product's stock is the sum of its movements. */
+export const movements = sqliteTable(
+  "movements",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+    employeeId: integer("employee_id")
+      .notNull()
+      .references(() => employees.id),
+    type: text("type", { enum: ["receipt", "issue"] }).notNull(),
+    /** Always positive, in thousandths of the product's unit. */
+    quantity: integer("quantity").notNull(),
+    note: text("note"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    index("movements_product_id_id_idx").on(table.productId, table.id),
+  ],
+);

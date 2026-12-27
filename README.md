@@ -96,6 +96,9 @@ from the environment once the admin exists.
 - `POST /products`: takes `{"sku", "name", "unit"}` and returns `201` with the
   created [product](#products).
 - `GET /products`: `200` with an array of all products, ordered by `id`.
+- `POST /products/:id/movements`: takes `{"type", "quantity"}` and an optional
+  `"note"`, records a receipt or an issue of the product and returns `201` with
+  the [movement](#movements). An issue that exceeds the stock is refused.
 
 Every other route, including unknown ones, requires the `session` cookie. A
 session ends 7 days after login, regardless of activity, and an employee can be
@@ -143,6 +146,7 @@ A product is something the shop keeps in stock. It looks like this:
   "sku": "COF-1",
   "name": "Coffee beans",
   "unit": "kg",
+  "stock": 3.5,
   "createdAt": "2026-12-27T09:00:00.000Z"
 }
 ```
@@ -152,6 +156,41 @@ A product is something the shop keeps in stock. It looks like this:
   returned in uppercase.
 - `name`: 1-100 characters, without leading and trailing spaces.
 - `unit`: what the product is measured in: `pcs`, `kg`, `g`, `l`, `ml` or `m`.
+- `stock`: how much of the product the shop has now. It starts at 0 and changes
+  only through [movements](#movements).
+
+### Movements
+
+A movement is a permanent record of a product's stock going up or down. It
+looks like this:
+
+```json
+{
+  "id": 2,
+  "productId": 1,
+  "type": "issue",
+  "quantity": 1.5,
+  "note": "Damaged in transit",
+  "stockAfter": 3.5,
+  "employee": { "id": 1, "name": "Olena K." },
+  "createdAt": "2026-12-27T10:00:00.000Z"
+}
+```
+
+- `type`: a `receipt` adds to the stock. An `issue` takes from it for any reason,
+  such as a sale, damage or loss.
+- `quantity`: a number above 0 and at most 1,000,000. It must be whole for `pcs`
+  and have at most 3 decimal places for other units. Quantities that are too
+  precise are refused, not rounded.
+- `note`: up to 500 characters, without leading and trailing spaces, or `null` if
+  there is none.
+- `stockAfter`: the product's stock right after the movement.
+- `employee`: who recorded the movement. The server takes the employee from the
+  session and sets `createdAt` itself; values sent for them are ignored.
+
+Movements cannot be edited or deleted. To correct a mistake, record the opposite
+movement, for example a receipt of 2 after an issue of 2 too many, and explain it
+in the note.
 
 ### Errors
 
@@ -161,15 +200,16 @@ Apart from the health check, errors have one format, with a stable `code`:
 { "error": { "code": "unauthenticated", "message": "Log in to continue" } }
 ```
 
-| Status | Code                     | When                                                     |
-| ------ | ------------------------ | -------------------------------------------------------- |
-| `400`  | `validation_error`       | Invalid or malformed request body                        |
-| `401`  | `unauthenticated`        | No valid session                                         |
-| `401`  | `invalid_credentials`    | Unknown username, wrong password or deactivated employee |
-| `403`  | `forbidden`              | A storekeeper calls an admin-only endpoint               |
-| `404`  | `not_found`              | Unknown route or employee, for authenticated requests    |
-| `409`  | `username_taken`         | The username belongs to any employee, active or not      |
-| `409`  | `cannot_deactivate_self` | An admin tries to deactivate themselves                  |
-| `409`  | `sku_taken`              | The SKU belongs to another product                       |
-| `429`  | `too_many_attempts`      | Too many failed logins; includes `Retry-After`           |
-| `500`  | `internal_error`         | Unexpected failure                                       |
+| Status | Code                     | When                                                           |
+| ------ | ------------------------ | -------------------------------------------------------------- |
+| `400`  | `validation_error`       | Invalid or malformed request body                              |
+| `401`  | `unauthenticated`        | No valid session                                               |
+| `401`  | `invalid_credentials`    | Unknown username, wrong password or deactivated employee       |
+| `403`  | `forbidden`              | A storekeeper calls an admin-only endpoint                     |
+| `404`  | `not_found`              | Unknown route, employee or product, for authenticated requests |
+| `409`  | `username_taken`         | The username belongs to any employee, active or not            |
+| `409`  | `cannot_deactivate_self` | An admin tries to deactivate themselves                        |
+| `409`  | `sku_taken`              | The SKU belongs to another product                             |
+| `409`  | `insufficient_stock`     | The issue exceeds the product's stock                          |
+| `429`  | `too_many_attempts`      | Too many failed logins; includes `Retry-After`                 |
+| `500`  | `internal_error`         | Unexpected failure                                             |

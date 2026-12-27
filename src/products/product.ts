@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { products } from "../db/schema.js";
+import { ApiError } from "../http/errors.js";
+import { fromThousandths } from "./quantity.js";
 
 export type Product = typeof products.$inferSelect;
 
@@ -18,8 +20,19 @@ export const unitSchema = z.enum(
   "must be 'pcs', 'kg', 'g', 'l', 'ml' or 'm'",
 );
 
+export function productNotFound(): ApiError {
+  return new ApiError(404, "not_found", "Product not found");
+}
+
 /** The product as the API returns it. */
-export function toProductResponse(product: Product) {
+export function toProductResponse(product: Product, stockThousandths: number) {
   const { id, sku, name, unit, createdAt } = product;
-  return { id, sku, name, unit, createdAt: createdAt.toISOString() };
+  return {
+    id,
+    sku,
+    name,
+    unit,
+    stock: fromThousandths(stockThousandths),
+    createdAt: createdAt.toISOString(),
+  };
 }

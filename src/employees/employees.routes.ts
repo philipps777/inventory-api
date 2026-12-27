@@ -8,6 +8,7 @@ import { deleteEmployeeSessions } from "../auth/sessions.js";
 import type { Db } from "../db/client.js";
 import { employees } from "../db/schema.js";
 import { ApiError } from "../http/errors.js";
+import { parseId } from "../http/ids.js";
 import { nameSchema } from "../validation.js";
 import {
   passwordSchema,
@@ -29,12 +30,8 @@ function employeeNotFound(): ApiError {
   return new ApiError(404, "not_found", "Employee not found");
 }
 
-/** An id that could never belong to an employee is simply not found. */
 function parseEmployeeId(id: unknown): number {
-  if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
-    throw employeeNotFound();
-  }
-  return Number(id);
+  return parseId(id, employeeNotFound);
 }
 
 function setActive(db: Pick<Db, "update">, id: number, active: boolean): void {

@@ -108,6 +108,12 @@ export function resetPassword(
     .send(body);
 }
 
+/**
+ * Ids that belong to no record. "1e0" and "0x1" would be the id 1 if parsed
+ * loosely.
+ */
+export const UNKNOWN_IDS = ["999", "0", "-1", "1.5", "abc", "1e0", "0x1"];
+
 export function setCookie(res: Response): string {
   const cookies = res.get("Set-Cookie") ?? [];
   expect(cookies).toHaveLength(1);
