@@ -1,6 +1,6 @@
 # 06: Archive and restore products
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** An employee can archive a product the shop no longer works with once its stock is zero, and restore it later. An archived product leaves the normal list and cannot be changed, but its history stays available. See the API, Errors and Atomicity sections of the [spec](../spec.md).
 
