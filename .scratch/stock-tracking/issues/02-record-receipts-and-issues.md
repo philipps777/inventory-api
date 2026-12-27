@@ -1,6 +1,6 @@
 # 02: Record receipts and issues
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** An employee can record a receipt or an issue of a product, and the product list shows the resulting stock. An issue that exceeds the stock is refused, also when several are sent at once. Follow ADR 0003 and the Atomicity section of the [spec](../spec.md).
 
