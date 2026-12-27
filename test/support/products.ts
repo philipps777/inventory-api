@@ -67,3 +67,23 @@ export function updateProduct(
     .set("Cookie", cookie)
     .send(body);
 }
+
+export function archiveProduct(
+  app: Express,
+  cookie: string,
+  productId: number | string,
+) {
+  return request(app)
+    .post(`/products/${productId}/archive`)
+    .set("Cookie", cookie);
+}
+
+export function restoreProduct(
+  app: Express,
+  cookie: string,
+  productId: number | string,
+) {
+  return request(app)
+    .post(`/products/${productId}/restore`)
+    .set("Cookie", cookie);
+}

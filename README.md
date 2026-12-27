@@ -95,20 +95,29 @@ from the environment once the admin exists.
   which logs them out too. A deactivated employee stays deactivated. Admin only.
 - `POST /products`: takes `{"sku", "name", "unit"}` and an optional `"minStock"`
   and returns `201` with the created [product](#products).
-- `GET /products`: `200` with an array of all products, ordered by `id`.
-  `needsReorder=true` returns only the products that need reordering, and
-  `needsReorder=false` only those that do not. Any other value is refused.
+- `GET /products`: `200` with an array of products, ordered by `id`, without
+  archived ones. `archived=true` returns only archived products, and
+  `archived=false` is the same as the default. `needsReorder=true` returns only
+  the products that need reordering, and `needsReorder=false` only those that do
+  not. The two filters can be combined. Any other value is refused.
 - `PATCH /products/:id`: takes any of `"sku"`, `"name"`, `"unit"` and
   `"minStock"`, at least one, and returns `200` with the updated
   [product](#products). Fields left out do not change. The unit can change only
   until the product's first movement, and not to `pcs` while the minimum stock is
-  fractional, unless the same update fixes it.
+  fractional, unless the same update fixes it. An archived product cannot be
+  edited.
+- `POST /products/:id/archive`: [archives](#archived-products) the product and
+  returns `204`, also when it is already archived. A product with stock is
+  refused.
+- `POST /products/:id/restore`: restores an archived product and returns `204`,
+  also when it is not archived.
 - `POST /products/:id/movements`: takes `{"type", "quantity"}` and an optional
   `"note"`, records a receipt or an issue of the product and returns `201` with
-  the [movement](#movements). An issue that exceeds the stock is refused.
+  the [movement](#movements). An issue that exceeds the stock is refused,
+  and so is any movement of an archived product.
 - `GET /products/:id/movements`: `200` with an array of the product's
   [movements](#movements), newest first, one
-  [page](#paging-through-movements) at a time.
+  [page](#paging-through-movements) at a time. Works for archived products too.
 
 Every other route, including unknown ones, requires the `session` cookie. A
 session ends 7 days after login, regardless of activity, and an employee can be
@@ -159,6 +168,7 @@ A product is something the shop keeps in stock. It looks like this:
   "stock": 3.5,
   "minStock": 5,
   "needsReorder": true,
+  "archived": false,
   "createdAt": "2026-12-27T09:00:00.000Z"
 }
 ```
@@ -176,7 +186,15 @@ A product is something the shop keeps in stock. It looks like this:
   reordering, or `null` if there is none. It follows the same rules as a
   movement's [`quantity`](#movements). Send `null` to remove it.
 - `needsReorder`: whether the stock is at or below the minimum stock. Always
-  `false` without one.
+  `false` without one and for an archived product.
+- `archived`: whether the product is [archived](#archived-products).
+
+#### Archived products
+
+Archive a product the shop no longer works with once its stock is 0. It leaves
+the normal list, and it cannot be edited or have movements recorded until it is
+restored. Its history, its minimum stock and its SKU are kept, so no other
+product can take the SKU.
 
 ### Movements
 
@@ -246,8 +264,10 @@ Apart from the health check, errors have one format, with a stable `code`:
 | `404`  | `not_found`              | Unknown route, employee or product, for authenticated requests |
 | `409`  | `username_taken`         | The username belongs to any employee, active or not            |
 | `409`  | `cannot_deactivate_self` | An admin tries to deactivate themselves                        |
-| `409`  | `sku_taken`              | The SKU belongs to another product                             |
+| `409`  | `sku_taken`              | The SKU belongs to another product, archived or not            |
 | `409`  | `insufficient_stock`     | The issue exceeds the product's stock                          |
 | `409`  | `unit_locked`            | The unit would change although the product has movements       |
+| `409`  | `stock_not_empty`        | The product to archive still has stock                         |
+| `409`  | `product_archived`       | A movement or an edit targets an archived product              |
 | `429`  | `too_many_attempts`      | Too many failed logins; includes `Retry-After`                 |
 | `500`  | `internal_error`         | Unexpected failure                                             |

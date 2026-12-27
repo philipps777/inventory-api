@@ -6,6 +6,7 @@ import { movements, products } from "../db/schema.js";
 import { ApiError } from "../http/errors.js";
 import { stockSum } from "./movement.js";
 import {
+  productArchived,
   productFieldsSchema,
   productNotFound,
   skuTaken,
@@ -29,8 +30,8 @@ interface UpdatedProduct {
 
 /**
  * Changes the given fields of the product and leaves the others as they are.
- * Fails, and changes nothing, if the unit would change despite movements or
- * would not suit the minimum stock.
+ * Fails, and changes nothing, if the product is archived, or if the unit would
+ * change despite movements or would not suit the minimum stock.
  */
 export function updateProduct(
   db: Db,
@@ -42,11 +43,16 @@ export function updateProduct(
   return db.transaction(
     (tx) => {
       const current = tx
-        .select({ unit: products.unit, minStock: products.minStock })
+        .select({
+          unit: products.unit,
+          minStock: products.minStock,
+          archived: products.archived,
+        })
         .from(products)
         .where(eq(products.id, productId))
         .get();
       if (!current) throw productNotFound();
+      if (current.archived) throw productArchived();
 
       const { stock, movementCount } = tx
         .select({ stock: stockSum, movementCount: count() })

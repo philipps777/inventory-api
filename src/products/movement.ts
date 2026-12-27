@@ -4,7 +4,7 @@ import type { Db } from "../db/client.js";
 import { employees, movements, products } from "../db/schema.js";
 import type { Employee } from "../employees/employee.js";
 import { ApiError } from "../http/errors.js";
-import { productNotFound } from "./product.js";
+import { productArchived, productNotFound } from "./product.js";
 import {
   checkSuitsUnit,
   fromThousandths,
@@ -56,7 +56,19 @@ const signedQuantity = sql<number>`case ${movements.type} when 'receipt' then ${
 /** The stock that the selected movements add up to, in thousandths. */
 export const stockSum = sql<number>`coalesce(sum(${signedQuantity}), 0)`;
 
-/** Fails, and records nothing, if an issue exceeds the product's stock. */
+/** The product's stock, in thousandths. */
+export function stockOf(db: Pick<Db, "select">, productId: number): number {
+  return db
+    .select({ stock: stockSum })
+    .from(movements)
+    .where(eq(movements.productId, productId))
+    .get()!.stock;
+}
+
+/**
+ * Fails, and records nothing, if the product is archived or an issue exceeds
+ * its stock.
+ */
 export function recordMovement(
   db: Db,
   productId: number,
@@ -70,18 +82,15 @@ export function recordMovement(
   return db.transaction(
     (tx) => {
       const product = tx
-        .select({ unit: products.unit })
+        .select({ unit: products.unit, archived: products.archived })
         .from(products)
         .where(eq(products.id, productId))
         .get();
       if (!product) throw productNotFound();
+      if (product.archived) throw productArchived();
       checkSuitsUnit("quantity", input.quantity, product.unit);
 
-      const { stock } = tx
-        .select({ stock: stockSum })
-        .from(movements)
-        .where(eq(movements.productId, productId))
-        .get()!;
+      const stock = stockOf(tx, productId);
       const stockAfter =
         type === "receipt" ? stock + thousandths : stock - thousandths;
       if (stockAfter < 0) {

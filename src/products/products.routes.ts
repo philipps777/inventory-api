@@ -4,6 +4,7 @@ import { currentEmployee } from "../auth/authenticate.js";
 import type { Db } from "../db/client.js";
 import { movements, products } from "../db/schema.js";
 import { parseId } from "../http/ids.js";
+import { archiveProduct, restoreProduct } from "./archive-product.js";
 import {
   createMovementSchema,
   listMovements,
@@ -40,11 +41,12 @@ export function productsRouter(db: Db): Router {
   });
 
   router.get("/products", (req, res) => {
-    const { needsReorder } = listProductsSchema.parse(req.query);
+    const { archived, needsReorder } = listProductsSchema.parse(req.query);
     const all = db
       .select({ product: getTableColumns(products), stock: stockSum })
       .from(products)
       .leftJoin(movements, eq(movements.productId, products.id))
+      .where(eq(products.archived, archived))
       .groupBy(products.id)
       .orderBy(products.id)
       .all()
@@ -63,6 +65,16 @@ export function productsRouter(db: Db): Router {
     const changes = updateProductSchema.parse(req.body);
     const { product, stock } = updateProduct(db, productId, changes);
     res.status(200).json(toProductResponse(product, stock));
+  });
+
+  router.post("/products/:id/archive", (req, res) => {
+    archiveProduct(db, parseId(req.params.id, productNotFound));
+    res.status(204).end();
+  });
+
+  router.post("/products/:id/restore", (req, res) => {
+    restoreProduct(db, parseId(req.params.id, productNotFound));
+    res.status(204).end();
   });
 
   router.post("/products/:id/movements", express.json(), (req, res) => {

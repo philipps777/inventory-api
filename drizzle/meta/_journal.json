@@ -29,6 +29,13 @@
       "when": 1798367808560,
       "tag": "0003_minimum-stock",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798368355923,
+      "tag": "0004_archived-products",
+      "breakpoints": true
     }
   ]
 }

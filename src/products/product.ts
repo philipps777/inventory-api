@@ -30,11 +30,14 @@ export const productFieldsSchema = z.object({
   minStock: quantitySchema.nullable().optional(),
 });
 
+/** Query parameters arrive as text. */
+const booleanParameter = z
+  .enum(["true", "false"], "must be 'true' or 'false'")
+  .transform((value) => value === "true");
+
 export const listProductsSchema = z.object({
-  needsReorder: z
-    .enum(["true", "false"], "must be 'true' or 'false'")
-    .transform((value) => value === "true")
-    .optional(),
+  archived: booleanParameter.default(false),
+  needsReorder: booleanParameter.optional(),
 });
 
 /** The fields as they are stored. A minimum stock that is left out stays so. */
@@ -52,13 +55,21 @@ export function productNotFound(): ApiError {
   return new ApiError(404, "not_found", "Product not found");
 }
 
+export function productArchived(): ApiError {
+  return new ApiError(
+    409,
+    "product_archived",
+    "The product is archived; restore it to change it",
+  );
+}
+
 export function skuTaken(sku: string): ApiError {
   return new ApiError(409, "sku_taken", `SKU "${sku}" is already taken`);
 }
 
 /** The product as the API returns it. */
 export function toProductResponse(product: Product, stockThousandths: number) {
-  const { id, sku, name, unit, minStock, createdAt } = product;
+  const { id, sku, name, unit, minStock, archived, createdAt } = product;
   return {
     id,
     sku,
@@ -66,7 +77,9 @@ export function toProductResponse(product: Product, stockThousandths: number) {
     unit,
     stock: fromThousandths(stockThousandths),
     minStock: minStock === null ? null : fromThousandths(minStock),
-    needsReorder: minStock !== null && stockThousandths <= minStock,
+    needsReorder:
+      !archived && minStock !== null && stockThousandths <= minStock,
+    archived,
     createdAt: createdAt.toISOString(),
   };
 }

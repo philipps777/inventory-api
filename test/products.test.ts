@@ -46,6 +46,7 @@ describe("POST /products", () => {
         stock: 0,
         minStock: null,
         needsReorder: false,
+        archived: false,
         createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
       });
     },
