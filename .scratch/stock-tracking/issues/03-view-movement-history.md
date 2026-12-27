@@ -1,6 +1,6 @@
 # 03: View a product's movement history
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** An employee can page through a product's movements, newest first, and see for each one who recorded it and what stock was left. See the API section of the [spec](../spec.md).
 
