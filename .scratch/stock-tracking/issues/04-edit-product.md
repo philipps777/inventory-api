@@ -1,6 +1,6 @@
 # 04: Edit a product
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** An employee can change a product's name and SKU at any time, and its unit until the first movement is recorded. After that the unit is locked, so that past quantities keep their meaning. See the API and Atomicity sections of the [spec](../spec.md).
 
