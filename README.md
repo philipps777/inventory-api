@@ -99,6 +99,9 @@ from the environment once the admin exists.
 - `POST /products/:id/movements`: takes `{"type", "quantity"}` and an optional
   `"note"`, records a receipt or an issue of the product and returns `201` with
   the [movement](#movements). An issue that exceeds the stock is refused.
+- `GET /products/:id/movements`: `200` with an array of the product's
+  [movements](#movements), newest first, one
+  [page](#paging-through-movements) at a time.
 
 Every other route, including unknown ones, requires the `session` cookie. A
 session ends 7 days after login, regardless of activity, and an employee can be
@@ -185,12 +188,30 @@ looks like this:
 - `note`: up to 500 characters, without leading and trailing spaces, or `null` if
   there is none.
 - `stockAfter`: the product's stock right after the movement.
-- `employee`: who recorded the movement. The server takes the employee from the
+- `employee`: who recorded the movement, with their current name, even if they
+  have been deactivated since. The server takes the employee from the
   session and sets `createdAt` itself; values sent for them are ignored.
 
 Movements cannot be edited or deleted. To correct a mistake, record the opposite
 movement, for example a receipt of 2 after an issue of 2 too many, and explain it
 in the note.
+
+#### Paging through movements
+
+`GET /products/:id/movements` takes two optional query parameters:
+
+- `limit`: how many movements to return, 1-200. The default is 50.
+- `before`: a movement id. Only movements older than it are returned.
+
+Start without `before`. For each next page, pass the `id` of the last movement
+you received, until a page is empty:
+
+```
+GET /products/1/movements?limit=100
+GET /products/1/movements?limit=100&before=<last id received>
+```
+
+Movements recorded in the meantime do not shift the pages.
 
 ### Errors
 
@@ -202,7 +223,7 @@ Apart from the health check, errors have one format, with a stable `code`:
 
 | Status | Code                     | When                                                           |
 | ------ | ------------------------ | -------------------------------------------------------------- |
-| `400`  | `validation_error`       | Invalid or malformed request body                              |
+| `400`  | `validation_error`       | Invalid or malformed request body or query parameters          |
 | `401`  | `unauthenticated`        | No valid session                                               |
 | `401`  | `invalid_credentials`    | Unknown username, wrong password or deactivated employee       |
 | `403`  | `forbidden`              | A storekeeper calls an admin-only endpoint                     |

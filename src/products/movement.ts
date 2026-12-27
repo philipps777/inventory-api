@@ -1,7 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
-import { movements, products } from "../db/schema.js";
+import { employees, movements, products } from "../db/schema.js";
 import type { Employee } from "../employees/employee.js";
 import { ApiError } from "../http/errors.js";
 import { productNotFound } from "./product.js";
@@ -31,8 +31,30 @@ export const createMovementSchema = z.object({
     .transform((note) => note || null),
 });
 
+const MAX_PAGE_SIZE = 200;
+
+/** Query parameters arrive as text. */
+const positiveIntegerParameter = z
+  .string("must be given once")
+  .regex(/^[1-9]\d*$/, "must be a whole number above 0")
+  .transform(Number);
+
+export const listMovementsSchema = z.object({
+  limit: positiveIntegerParameter
+    .refine(
+      (limit) => limit <= MAX_PAGE_SIZE,
+      `must be at most ${MAX_PAGE_SIZE}`,
+    )
+    .default(50),
+  /** Only movements older than the one with this id are listed. */
+  before: positiveIntegerParameter.optional(),
+});
+
+/** What a movement adds to the stock, in thousandths: negative for an issue. */
+const signedQuantity = sql<number>`case ${movements.type} when 'receipt' then ${movements.quantity} else -${movements.quantity} end`;
+
 /** The stock that the selected movements add up to, in thousandths. */
-export const stockSum = sql<number>`coalesce(sum(case ${movements.type} when 'receipt' then ${movements.quantity} else -${movements.quantity} end), 0)`;
+export const stockSum = sql<number>`coalesce(sum(${signedQuantity}), 0)`;
 
 /** Fails, and records nothing, if an issue exceeds the product's stock. */
 export function recordMovement(
@@ -85,6 +107,40 @@ export function recordMovement(
     },
     { behavior: "immediate" },
   );
+}
+
+/** One page of the product's movements, newest first, with the employees who recorded them. */
+export function listMovements(
+  db: Db,
+  productId: number,
+  { limit, before }: z.infer<typeof listMovementsSchema>,
+) {
+  const product = db
+    .select({ id: products.id })
+    .from(products)
+    .where(eq(products.id, productId))
+    .get();
+  if (!product) throw productNotFound();
+
+  return db
+    .select({
+      movement: getTableColumns(movements),
+      // Summed before the limit applies, so it counts all earlier movements.
+      // `before` leaves out only later ones, which do not affect it.
+      stockAfter: sql<number>`sum(${signedQuantity}) over (order by ${movements.id})`,
+      employee: { id: employees.id, name: employees.name },
+    })
+    .from(movements)
+    .innerJoin(employees, eq(employees.id, movements.employeeId))
+    .where(
+      and(
+        eq(movements.productId, productId),
+        before === undefined ? undefined : lt(movements.id, before),
+      ),
+    )
+    .orderBy(desc(movements.id))
+    .limit(limit)
+    .all();
 }
 
 /** The movement as the API returns it, with the employee who recorded it. */

@@ -31,6 +31,18 @@ export function recordMovement(
     .send(body);
 }
 
+export function listMovements(
+  app: Express,
+  cookie: string,
+  productId: number | string,
+  query: object = {},
+) {
+  return request(app)
+    .get(`/products/${productId}/movements`)
+    .set("Cookie", cookie)
+    .query(query);
+}
+
 /** The stock of a product as the product list shows it. */
 export async function stockOf(app: Express, cookie: string, productId: number) {
   const res = await listProducts(app, cookie);

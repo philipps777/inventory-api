@@ -9,6 +9,8 @@ import { parseId } from "../http/ids.js";
 import { nameSchema } from "../validation.js";
 import {
   createMovementSchema,
+  listMovements,
+  listMovementsSchema,
   recordMovement,
   stockSum,
   toMovementResponse,
@@ -66,6 +68,19 @@ export function productsRouter(db: Db): Router {
     const employee = currentEmployee(res);
     const recorded = recordMovement(db, productId, employee.id, input);
     res.status(201).json(toMovementResponse(recorded, employee));
+  });
+
+  router.get("/products/:id/movements", (req, res) => {
+    const productId = parseId(req.params.id, productNotFound);
+    const query = listMovementsSchema.parse(req.query);
+    const history = listMovements(db, productId, query);
+    res
+      .status(200)
+      .json(
+        history.map(({ employee, ...recorded }) =>
+          toMovementResponse(recorded, employee),
+        ),
+      );
   });
 
   return router;

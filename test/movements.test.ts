@@ -6,6 +6,7 @@ import type { Db } from "../src/db/client.js";
 import {
   createDbWithAdmin,
   createEmployee,
+  deactivateEmployee,
   expectError,
   login,
   sessionCookie,
@@ -14,6 +15,7 @@ import {
 } from "./support/auth.js";
 import {
   createProduct,
+  listMovements,
   PRODUCT_INPUT,
   recordMovement,
   stockOf,
@@ -272,6 +274,169 @@ describe("POST /products/:id/movements", () => {
   });
 });
 
+describe("GET /products/:id/movements", () => {
+  it("lists movements newest first, as they were when recorded", async () => {
+    const receipt = await recordMovement(app, admin, coffee, {
+      type: "receipt",
+      quantity: 5,
+      note: "First delivery",
+    });
+    const issue = await recordMovement(app, admin, coffee, {
+      type: "issue",
+      quantity: 1.5,
+    });
+
+    const res = await listMovements(app, admin, coffee);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([issue.body, receipt.body]);
+    expect(
+      res.body.map(({ stockAfter }: { stockAfter: number }) => stockAfter),
+    ).toEqual([3.5, 5]);
+  });
+
+  it("pages through every movement exactly once with `before`", async () => {
+    const tea = (
+      await createProduct(app, admin, { ...PRODUCT_INPUT, sku: "TEA-1" })
+    ).body.id;
+    // Movements of another product in between leave gaps in the ids.
+    for (const [type, quantity] of [
+      ["receipt", 10],
+      ["issue", 0.1],
+      ["issue", 0.2],
+      ["receipt", 4],
+      ["issue", 13.7],
+    ]) {
+      await recordMovement(app, admin, coffee, { type, quantity });
+      await recordMovement(app, admin, tea, { type: "receipt", quantity: 100 });
+    }
+
+    const pages: { id: number; stockAfter: number }[][] = [];
+    let before: number | undefined;
+    do {
+      const res = await listMovements(app, admin, coffee, { limit: 2, before });
+      expect(res.status).toBe(200);
+      pages.push(res.body);
+      before = res.body.at(-1)?.id;
+    } while (before !== undefined && pages.length < 10);
+
+    expect(
+      pages.map((page) => page.map(({ stockAfter }) => stockAfter)),
+    ).toEqual([[0, 13.7], [9.7, 9.9], [10], []]);
+  });
+
+  it("returns 50 movements by default and up to 200 on request", async () => {
+    for (let n = 1; n <= 201; n++) {
+      await recordMovement(app, admin, coffee, {
+        type: "receipt",
+        quantity: 1,
+      });
+    }
+
+    const byDefault = await listMovements(app, admin, coffee);
+    expect(byDefault.body).toHaveLength(50);
+    expect(byDefault.body[0].stockAfter).toBe(201);
+    expect(byDefault.body[49].stockAfter).toBe(152);
+
+    const longest = await listMovements(app, admin, coffee, { limit: 200 });
+    expect(longest.status).toBe(200);
+    expect(longest.body).toHaveLength(200);
+
+    const shortest = await listMovements(app, admin, coffee, { limit: 1 });
+    expect(shortest.status).toBe(200);
+    expect(shortest.body).toHaveLength(1);
+  });
+
+  it.each([
+    ["limit", "0"],
+    ["limit", "201"],
+    ["limit", "-1"],
+    ["limit", "1.5"],
+    ["limit", "1e1"],
+    ["limit", "ten"],
+    ["limit", ""],
+    ["limit", ["1", "2"]],
+    ["before", "0"],
+    ["before", "-1"],
+    ["before", "1.5"],
+    ["before", "0x1"],
+    ["before", "abc"],
+    ["before", ""],
+    ["before", ["1", "2"]],
+  ])("rejects the query parameter %s=%j", async (parameter, value) => {
+    const res = await listMovements(app, admin, coffee, { [parameter]: value });
+
+    expectError(res, 400, "validation_error");
+    expect(res.body.error.message).toContain(parameter);
+  });
+
+  it("lists only the product's own movements", async () => {
+    const tea = (
+      await createProduct(app, admin, { ...PRODUCT_INPUT, sku: "TEA-1" })
+    ).body.id;
+    await recordMovement(app, admin, coffee, { type: "receipt", quantity: 5 });
+
+    const res = await listMovements(app, admin, tea);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it("does not list a refused issue", async () => {
+    const receipt = await recordMovement(app, admin, coffee, {
+      type: "receipt",
+      quantity: 2,
+    });
+    expectError(
+      await recordMovement(app, admin, coffee, { type: "issue", quantity: 3 }),
+      409,
+      "insufficient_stock",
+    );
+
+    const res = await listMovements(app, admin, coffee);
+
+    expect(res.body).toEqual([receipt.body]);
+  });
+
+  it("agrees with the stock after simultaneous issues", async () => {
+    await recordMovement(app, admin, coffee, { type: "receipt", quantity: 10 });
+    await Promise.all(
+      Array.from({ length: 8 }, () =>
+        recordMovement(app, admin, coffee, { type: "issue", quantity: 3 }),
+      ),
+    );
+
+    const res = await listMovements(app, admin, coffee);
+
+    expect(
+      res.body.map(({ stockAfter }: { stockAfter: number }) => stockAfter),
+    ).toEqual([1, 4, 7, 10]);
+    expect(await stockOf(app, admin, coffee)).toBe(1);
+  });
+
+  it("keeps showing the employee who recorded it after they are deactivated", async () => {
+    const { id } = (await createEmployee(app, admin, STOREKEEPER_INPUT)).body;
+    const storekeeper = sessionCookie(await login(app, STOREKEEPER_INPUT));
+    await recordMovement(app, storekeeper, coffee, {
+      type: "receipt",
+      quantity: 1,
+    });
+    await deactivateEmployee(app, admin, id);
+
+    const res = await listMovements(app, admin, coffee);
+
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].employee).toEqual({ id, name: "Taras S." });
+  });
+
+  it.each(UNKNOWN_IDS)(
+    "returns 404 for the unknown product id %s",
+    async (id) => {
+      expectError(await listMovements(app, admin, id), 404, "not_found");
+    },
+  );
+});
+
 describe("access control", () => {
   it("lets a storekeeper record movements under their own name", async () => {
     const employee = await createEmployee(app, admin, STOREKEEPER_INPUT);
@@ -290,7 +455,27 @@ describe("access control", () => {
     }
   });
 
-  it("refuses a request without a session", async () => {
+  it("lets a storekeeper view the history", async () => {
+    await createEmployee(app, admin, STOREKEEPER_INPUT);
+    const storekeeper = sessionCookie(await login(app, STOREKEEPER_INPUT));
+    const receipt = await recordMovement(app, admin, coffee, {
+      type: "receipt",
+      quantity: 1,
+    });
+
+    const res = await listMovements(app, storekeeper, coffee);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([receipt.body]);
+  });
+
+  it("refuses to show the history without a session", async () => {
+    const res = await request(app).get(`/products/${coffee}/movements`);
+
+    expectError(res, 401, "unauthenticated");
+  });
+
+  it("refuses to record a movement without a session", async () => {
     const res = await request(app)
       .post(`/products/${coffee}/movements`)
       .send({ type: "receipt", quantity: 1 });
