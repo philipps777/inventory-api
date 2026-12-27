@@ -1,6 +1,6 @@
 # 05: Set minimum stock and mark products to reorder
 
-Status: ready-for-agent
+Status: done
 
 **What to build:** An employee can set a minimum stock for a product. Products at or below it are marked in the list, and the list can be narrowed to them. See the Validation and API sections of the [spec](../spec.md).
 
