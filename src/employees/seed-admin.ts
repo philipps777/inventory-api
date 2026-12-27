@@ -4,8 +4,8 @@ import { hashPassword } from "../auth/password.js";
 import type { Db } from "../db/client.js";
 import { runMigrations } from "../db/migrate.js";
 import { employees } from "../db/schema.js";
-import { describeIssues } from "../validation.js";
-import { nameSchema, passwordSchema, usernameSchema } from "./employee.js";
+import { describeIssues, nameSchema } from "../validation.js";
+import { passwordSchema, usernameSchema } from "./employee.js";
 
 const seedInputSchema = z.object({
   ADMIN_USERNAME: usernameSchema,

@@ -6,6 +6,7 @@ import type { Db } from "./db/client.js";
 import { employeesRouter } from "./employees/employees.routes.js";
 import { healthRouter } from "./health/health.routes.js";
 import { errorHandler, notFound } from "./http/errors.js";
+import { productsRouter } from "./products/products.routes.js";
 
 export interface AppDeps {
   db: Db;
@@ -25,6 +26,7 @@ export function createApp({ db, cookieSecure = true }: AppDeps): Express {
   app.use(authenticate(db));
   app.use(authRouter(db, cookieSecure));
   app.use(employeesRouter(db, loginAttempts));
+  app.use(productsRouter(db));
 
   app.use(notFound);
   app.use(errorHandler);

@@ -8,8 +8,8 @@ import { deleteEmployeeSessions } from "../auth/sessions.js";
 import type { Db } from "../db/client.js";
 import { employees } from "../db/schema.js";
 import { ApiError } from "../http/errors.js";
+import { nameSchema } from "../validation.js";
 import {
-  nameSchema,
   passwordSchema,
   roleSchema,
   toEmployeeResponse,

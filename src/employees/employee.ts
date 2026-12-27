@@ -11,12 +11,6 @@ export const usernameSchema = z
     "must be 3-32 characters from a-z, 0-9, '.', '_' and '-'",
   );
 
-export const nameSchema = z
-  .string("is required")
-  .trim()
-  .min(1, "must not be empty")
-  .max(100, "must be at most 100 characters");
-
 export const passwordSchema = z
   .string("is required")
   .min(12, "must be at least 12 characters")

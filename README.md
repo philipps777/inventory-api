@@ -93,6 +93,9 @@ from the environment once the admin exists.
   employee's sessions at once and lifts a
   [login block](#login-attempt-limit). Admins can reset their own password,
   which logs them out too. A deactivated employee stays deactivated. Admin only.
+- `POST /products`: takes `{"sku", "name", "unit"}` and returns `201` with the
+  created [product](#products).
+- `GET /products`: `200` with an array of all products, ordered by `id`.
 
 Every other route, including unknown ones, requires the `session` cookie. A
 session ends 7 days after login, regardless of activity, and an employee can be
@@ -130,6 +133,26 @@ An employee looks like this:
 }
 ```
 
+### Products
+
+A product is something the shop keeps in stock. It looks like this:
+
+```json
+{
+  "id": 1,
+  "sku": "COF-1",
+  "name": "Coffee beans",
+  "unit": "kg",
+  "createdAt": "2026-12-27T09:00:00.000Z"
+}
+```
+
+- `sku`: the unique code of the product, 1-32 characters from Latin letters,
+  digits, `.`, `_`, `-` and `/`. Letter case is ignored: it is stored and
+  returned in uppercase.
+- `name`: 1-100 characters, without leading and trailing spaces.
+- `unit`: what the product is measured in: `pcs`, `kg`, `g`, `l`, `ml` or `m`.
+
 ### Errors
 
 Apart from the health check, errors have one format, with a stable `code`:
@@ -147,5 +170,6 @@ Apart from the health check, errors have one format, with a stable `code`:
 | `404`  | `not_found`              | Unknown route or employee, for authenticated requests    |
 | `409`  | `username_taken`         | The username belongs to any employee, active or not      |
 | `409`  | `cannot_deactivate_self` | An admin tries to deactivate themselves                  |
+| `409`  | `sku_taken`              | The SKU belongs to another product                       |
 | `429`  | `too_many_attempts`      | Too many failed logins; includes `Retry-After`           |
 | `500`  | `internal_error`         | Unexpected failure                                       |

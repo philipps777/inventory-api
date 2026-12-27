@@ -21,3 +21,14 @@ export const sessions = sqliteTable("sessions", {
     .references(() => employees.id),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const products = sqliteTable("products", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** Always uppercase. */
+  sku: text("sku").notNull().unique(),
+  name: text("name").notNull(),
+  unit: text("unit", { enum: ["pcs", "kg", "g", "l", "ml", "m"] }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
