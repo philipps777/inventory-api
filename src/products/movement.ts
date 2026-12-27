@@ -6,9 +6,9 @@ import type { Employee } from "../employees/employee.js";
 import { ApiError } from "../http/errors.js";
 import { productNotFound } from "./product.js";
 import {
+  checkSuitsUnit,
   fromThousandths,
   quantitySchema,
-  suitsUnit,
   toThousandths,
 } from "./quantity.js";
 
@@ -75,13 +75,7 @@ export function recordMovement(
         .where(eq(products.id, productId))
         .get();
       if (!product) throw productNotFound();
-      if (!suitsUnit(input.quantity, product.unit)) {
-        throw new ApiError(
-          400,
-          "validation_error",
-          "quantity: must be whole for a product measured in pcs",
-        );
-      }
+      checkSuitsUnit("quantity", input.quantity, product.unit);
 
       const { stock } = tx
         .select({ stock: stockSum })

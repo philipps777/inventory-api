@@ -44,6 +44,8 @@ describe("POST /products", () => {
         name: "Coffee beans",
         unit,
         stock: 0,
+        minStock: null,
+        needsReorder: false,
         createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
       });
     },

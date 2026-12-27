@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { ApiError } from "../http/errors.js";
 import type { Product } from "./product.js";
 
 // The API uses ordinary numbers, and the database integers in thousandths of a
 // unit, so that sums are exact.
 
-/** The rules for every unit. See also `suitsUnit`. */
+/** The rules for every unit. See also `checkSuitsUnit`. */
 export const quantitySchema = z
   .number("must be a number")
   .positive("must be above 0")
@@ -14,9 +15,22 @@ export const quantitySchema = z
     "must have at most 3 decimal places",
   );
 
-/** Whether a quantity makes sense in the unit: pieces cannot be split. */
-export function suitsUnit(quantity: number, unit: Product["unit"]): boolean {
-  return unit !== "pcs" || Number.isInteger(quantity);
+/**
+ * Fails if the field's quantity, if any, makes no sense in the unit: pieces
+ * cannot be split.
+ */
+export function checkSuitsUnit(
+  field: string,
+  quantity: number | null,
+  unit: Product["unit"],
+): void {
+  if (quantity !== null && unit === "pcs" && !Number.isInteger(quantity)) {
+    throw new ApiError(
+      400,
+      "validation_error",
+      `${field}: must be whole for a product measured in pcs`,
+    );
+  }
 }
 
 export function toThousandths(quantity: number): number {

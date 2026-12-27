@@ -15,8 +15,12 @@ export function createProduct(
   return request(app).post("/products").set("Cookie", cookie).send(body);
 }
 
-export function listProducts(app: Express, cookie: string) {
-  return request(app).get("/products").set("Cookie", cookie);
+export function listProducts(
+  app: Express,
+  cookie: string,
+  query: object | string = {},
+) {
+  return request(app).get("/products").set("Cookie", cookie).query(query);
 }
 
 export function recordMovement(

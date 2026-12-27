@@ -93,12 +93,16 @@ from the environment once the admin exists.
   employee's sessions at once and lifts a
   [login block](#login-attempt-limit). Admins can reset their own password,
   which logs them out too. A deactivated employee stays deactivated. Admin only.
-- `POST /products`: takes `{"sku", "name", "unit"}` and returns `201` with the
-  created [product](#products).
+- `POST /products`: takes `{"sku", "name", "unit"}` and an optional `"minStock"`
+  and returns `201` with the created [product](#products).
 - `GET /products`: `200` with an array of all products, ordered by `id`.
-- `PATCH /products/:id`: takes any of `"sku"`, `"name"` and `"unit"`, at least
-  one, and returns `200` with the updated [product](#products). Fields left out
-  do not change. The unit can change only until the product's first movement.
+  `needsReorder=true` returns only the products that need reordering, and
+  `needsReorder=false` only those that do not. Any other value is refused.
+- `PATCH /products/:id`: takes any of `"sku"`, `"name"`, `"unit"` and
+  `"minStock"`, at least one, and returns `200` with the updated
+  [product](#products). Fields left out do not change. The unit can change only
+  until the product's first movement, and not to `pcs` while the minimum stock is
+  fractional, unless the same update fixes it.
 - `POST /products/:id/movements`: takes `{"type", "quantity"}` and an optional
   `"note"`, records a receipt or an issue of the product and returns `201` with
   the [movement](#movements). An issue that exceeds the stock is refused.
@@ -153,6 +157,8 @@ A product is something the shop keeps in stock. It looks like this:
   "name": "Coffee beans",
   "unit": "kg",
   "stock": 3.5,
+  "minStock": 5,
+  "needsReorder": true,
   "createdAt": "2026-12-27T09:00:00.000Z"
 }
 ```
@@ -166,6 +172,11 @@ A product is something the shop keeps in stock. It looks like this:
   quantities keep their meaning.
 - `stock`: how much of the product the shop has now. It starts at 0 and changes
   only through [movements](#movements).
+- `minStock`: the minimum stock, the level at which the product needs
+  reordering, or `null` if there is none. It follows the same rules as a
+  movement's [`quantity`](#movements). Send `null` to remove it.
+- `needsReorder`: whether the stock is at or below the minimum stock. Always
+  `false` without one.
 
 ### Movements
 

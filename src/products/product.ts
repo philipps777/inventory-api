@@ -2,7 +2,7 @@ import { z } from "zod";
 import { products } from "../db/schema.js";
 import { ApiError } from "../http/errors.js";
 import { nameSchema } from "../validation.js";
-import { fromThousandths } from "./quantity.js";
+import { fromThousandths, quantitySchema, toThousandths } from "./quantity.js";
 
 export type Product = typeof products.$inferSelect;
 
@@ -26,7 +26,27 @@ export const productFieldsSchema = z.object({
   sku: skuSchema,
   name: nameSchema,
   unit: unitSchema,
+  /** `null` means none. Whether it suits the unit is checked separately. */
+  minStock: quantitySchema.nullable().optional(),
 });
+
+export const listProductsSchema = z.object({
+  needsReorder: z
+    .enum(["true", "false"], "must be 'true' or 'false'")
+    .transform((value) => value === "true")
+    .optional(),
+});
+
+/** The fields as they are stored. A minimum stock that is left out stays so. */
+export function toProductColumns<T extends { minStock?: number | null }>({
+  minStock,
+  ...fields
+}: T) {
+  return {
+    ...fields,
+    minStock: typeof minStock === "number" ? toThousandths(minStock) : minStock,
+  };
+}
 
 export function productNotFound(): ApiError {
   return new ApiError(404, "not_found", "Product not found");
@@ -38,13 +58,15 @@ export function skuTaken(sku: string): ApiError {
 
 /** The product as the API returns it. */
 export function toProductResponse(product: Product, stockThousandths: number) {
-  const { id, sku, name, unit, createdAt } = product;
+  const { id, sku, name, unit, minStock, createdAt } = product;
   return {
     id,
     sku,
     name,
     unit,
     stock: fromThousandths(stockThousandths),
+    minStock: minStock === null ? null : fromThousandths(minStock),
+    needsReorder: minStock !== null && stockThousandths <= minStock,
     createdAt: createdAt.toISOString(),
   };
 }

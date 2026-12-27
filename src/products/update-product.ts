@@ -9,14 +9,16 @@ import {
   productFieldsSchema,
   productNotFound,
   skuTaken,
+  toProductColumns,
   type Product,
 } from "./product.js";
+import { checkSuitsUnit, fromThousandths } from "./quantity.js";
 
 export const updateProductSchema = productFieldsSchema
   .partial()
   .refine(
     (changes) => Object.keys(changes).length > 0,
-    "must have at least one of 'sku', 'name' and 'unit'",
+    "must have at least one of 'sku', 'name', 'unit' and 'minStock'",
   );
 
 interface UpdatedProduct {
@@ -27,19 +29,20 @@ interface UpdatedProduct {
 
 /**
  * Changes the given fields of the product and leaves the others as they are.
- * Fails, and changes nothing, if the unit would change despite movements.
+ * Fails, and changes nothing, if the unit would change despite movements or
+ * would not suit the minimum stock.
  */
 export function updateProduct(
   db: Db,
   productId: number,
   changes: z.infer<typeof updateProductSchema>,
 ): UpdatedProduct {
-  // Taking the write lock before the first read, and never awaiting, keeps a
-  // movement from being recorded between the check and the update.
+  // Taking the write lock before the first read, and never awaiting, keeps the
+  // product and its movements from changing between the checks and the update.
   return db.transaction(
     (tx) => {
       const current = tx
-        .select({ unit: products.unit })
+        .select({ unit: products.unit, minStock: products.minStock })
         .from(products)
         .where(eq(products.id, productId))
         .get();
@@ -60,6 +63,14 @@ export function updateProduct(
         );
       }
 
+      const currentMinStock =
+        current.minStock === null ? null : fromThousandths(current.minStock);
+      checkSuitsUnit(
+        "minStock",
+        changes.minStock === undefined ? currentMinStock : changes.minStock,
+        changes.unit ?? current.unit,
+      );
+
       return { product: applyChanges(tx, productId, changes), stock };
     },
     { behavior: "immediate" },
@@ -75,7 +86,7 @@ function applyChanges(
   try {
     return db
       .update(products)
-      .set(changes)
+      .set(toProductColumns(changes))
       .where(eq(products.id, productId))
       .returning()
       .get();

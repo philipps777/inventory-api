@@ -13,11 +13,14 @@ import {
   toMovementResponse,
 } from "./movement.js";
 import {
+  listProductsSchema,
   productFieldsSchema,
   productNotFound,
   skuTaken,
+  toProductColumns,
   toProductResponse,
 } from "./product.js";
+import { checkSuitsUnit } from "./quantity.js";
 import { updateProduct, updateProductSchema } from "./update-product.js";
 
 export function productsRouter(db: Db): Router {
@@ -25,9 +28,10 @@ export function productsRouter(db: Db): Router {
 
   router.post("/products", express.json(), (req, res) => {
     const input = productFieldsSchema.parse(req.body);
+    checkSuitsUnit("minStock", input.minStock ?? null, input.unit);
     const [product] = db
       .insert(products)
-      .values(input)
+      .values(toProductColumns(input))
       .onConflictDoNothing({ target: products.sku })
       .returning()
       .all();
@@ -35,17 +39,23 @@ export function productsRouter(db: Db): Router {
     res.status(201).json(toProductResponse(product, 0));
   });
 
-  router.get("/products", (_req, res) => {
+  router.get("/products", (req, res) => {
+    const { needsReorder } = listProductsSchema.parse(req.query);
     const all = db
       .select({ product: getTableColumns(products), stock: stockSum })
       .from(products)
       .leftJoin(movements, eq(movements.productId, products.id))
       .groupBy(products.id)
       .orderBy(products.id)
-      .all();
+      .all()
+      .map(({ product, stock }) => toProductResponse(product, stock));
     res
       .status(200)
-      .json(all.map(({ product, stock }) => toProductResponse(product, stock)));
+      .json(
+        needsReorder === undefined
+          ? all
+          : all.filter((product) => product.needsReorder === needsReorder),
+      );
   });
 
   router.patch("/products/:id", express.json(), (req, res) => {

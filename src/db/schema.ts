@@ -28,6 +28,8 @@ export const products = sqliteTable("products", {
   sku: text("sku").notNull().unique(),
   name: text("name").notNull(),
   unit: text("unit", { enum: ["pcs", "kg", "g", "l", "ml", "m"] }).notNull(),
+  /** In thousandths of the product's unit; null means no minimum stock. */
+  minStock: integer("min_stock"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
