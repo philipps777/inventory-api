@@ -51,3 +51,15 @@ export async function stockOf(app: Express, cookie: string, productId: number) {
   );
   return product?.stock;
 }
+
+export function updateProduct(
+  app: Express,
+  cookie: string,
+  productId: number | string,
+  body: object,
+) {
+  return request(app)
+    .patch(`/products/${productId}`)
+    .set("Cookie", cookie)
+    .send(body);
+}

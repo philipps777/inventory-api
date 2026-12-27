@@ -96,6 +96,9 @@ from the environment once the admin exists.
 - `POST /products`: takes `{"sku", "name", "unit"}` and returns `201` with the
   created [product](#products).
 - `GET /products`: `200` with an array of all products, ordered by `id`.
+- `PATCH /products/:id`: takes any of `"sku"`, `"name"` and `"unit"`, at least
+  one, and returns `200` with the updated [product](#products). Fields left out
+  do not change. The unit can change only until the product's first movement.
 - `POST /products/:id/movements`: takes `{"type", "quantity"}` and an optional
   `"note"`, records a receipt or an issue of the product and returns `201` with
   the [movement](#movements). An issue that exceeds the stock is refused.
@@ -159,6 +162,8 @@ A product is something the shop keeps in stock. It looks like this:
   returned in uppercase.
 - `name`: 1-100 characters, without leading and trailing spaces.
 - `unit`: what the product is measured in: `pcs`, `kg`, `g`, `l`, `ml` or `m`.
+  It is locked once the product has [movements](#movements), so that past
+  quantities keep their meaning.
 - `stock`: how much of the product the shop has now. It starts at 0 and changes
   only through [movements](#movements).
 
@@ -232,5 +237,6 @@ Apart from the health check, errors have one format, with a stable `code`:
 | `409`  | `cannot_deactivate_self` | An admin tries to deactivate themselves                        |
 | `409`  | `sku_taken`              | The SKU belongs to another product                             |
 | `409`  | `insufficient_stock`     | The issue exceeds the product's stock                          |
+| `409`  | `unit_locked`            | The unit would change although the product has movements       |
 | `429`  | `too_many_attempts`      | Too many failed logins; includes `Retry-After`                 |
 | `500`  | `internal_error`         | Unexpected failure                                             |

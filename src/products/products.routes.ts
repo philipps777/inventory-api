@@ -1,12 +1,9 @@
 import express, { Router } from "express";
 import { eq, getTableColumns } from "drizzle-orm";
-import { z } from "zod";
 import { currentEmployee } from "../auth/authenticate.js";
 import type { Db } from "../db/client.js";
 import { movements, products } from "../db/schema.js";
-import { ApiError } from "../http/errors.js";
 import { parseId } from "../http/ids.js";
-import { nameSchema } from "../validation.js";
 import {
   createMovementSchema,
   listMovements,
@@ -16,36 +13,25 @@ import {
   toMovementResponse,
 } from "./movement.js";
 import {
+  productFieldsSchema,
   productNotFound,
-  skuSchema,
+  skuTaken,
   toProductResponse,
-  unitSchema,
 } from "./product.js";
-
-const createProductSchema = z.object({
-  sku: skuSchema,
-  name: nameSchema,
-  unit: unitSchema,
-});
+import { updateProduct, updateProductSchema } from "./update-product.js";
 
 export function productsRouter(db: Db): Router {
   const router = Router();
 
   router.post("/products", express.json(), (req, res) => {
-    const input = createProductSchema.parse(req.body);
+    const input = productFieldsSchema.parse(req.body);
     const [product] = db
       .insert(products)
       .values(input)
       .onConflictDoNothing({ target: products.sku })
       .returning()
       .all();
-    if (!product) {
-      throw new ApiError(
-        409,
-        "sku_taken",
-        `SKU "${input.sku}" is already taken`,
-      );
-    }
+    if (!product) throw skuTaken(input.sku);
     res.status(201).json(toProductResponse(product, 0));
   });
 
@@ -60,6 +46,13 @@ export function productsRouter(db: Db): Router {
     res
       .status(200)
       .json(all.map(({ product, stock }) => toProductResponse(product, stock)));
+  });
+
+  router.patch("/products/:id", express.json(), (req, res) => {
+    const productId = parseId(req.params.id, productNotFound);
+    const changes = updateProductSchema.parse(req.body);
+    const { product, stock } = updateProduct(db, productId, changes);
+    res.status(200).json(toProductResponse(product, stock));
   });
 
   router.post("/products/:id/movements", express.json(), (req, res) => {
