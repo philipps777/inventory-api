@@ -6,19 +6,19 @@ Status: done
 
 **Blocked by:** 03 (View a product's movement history), 05 (Set minimum stock and mark products to reorder)
 
-- [ ] `POST /products/:id/archive` and `POST /products/:id/restore` return `204`, also when the product is already in that state
-- [ ] Archiving a product with stock returns `409 stock_not_empty` and changes nothing
-- [ ] Archiving checks the stock and updates the product in one synchronous Drizzle transaction with `behavior: "immediate"` and no `await` inside
-- [ ] Products have an `archived` field wherever they are returned
-- [ ] `GET /products` leaves out archived products and `?archived=true` returns only them; `?archived=false` is the same as the default, and any other value returns `400 validation_error`
-- [ ] The `archived` and `needsReorder` filters can be combined
-- [ ] Recording a movement of an archived product or editing it returns `409 product_archived` and changes nothing; both work again after it is restored
-- [ ] That check runs inside the existing immediate transactions
-- [ ] The history of an archived product can still be read
-- [ ] `needsReorder` is always false for an archived product; its minimum stock is kept
-- [ ] The SKU of an archived product stays taken
-- [ ] An unknown or malformed product id returns `404 not_found`
-- [ ] Admins and storekeepers can use both endpoints; without a session they return `401`
-- [ ] A generated migration adds the column; existing products are not archived
-- [ ] Tests go through the HTTP interface
-- [ ] The README documents the endpoints, the filter and the new error codes
+- [x] `POST /products/:id/archive` and `POST /products/:id/restore` return `204`, also when the product is already in that state
+- [x] Archiving a product with stock returns `409 stock_not_empty` and changes nothing
+- [x] Archiving checks the stock and updates the product in one synchronous Drizzle transaction with `behavior: "immediate"` and no `await` inside
+- [x] Products have an `archived` field wherever they are returned
+- [x] `GET /products` leaves out archived products and `?archived=true` returns only them; `?archived=false` is the same as the default, and any other value returns `400 validation_error`
+- [x] The `archived` and `needsReorder` filters can be combined
+- [x] Recording a movement of an archived product or editing it returns `409 product_archived` and changes nothing; both work again after it is restored
+- [x] That check runs inside the existing immediate transactions
+- [x] The history of an archived product can still be read
+- [x] `needsReorder` is always false for an archived product; its minimum stock is kept
+- [x] The SKU of an archived product stays taken
+- [x] An unknown or malformed product id returns `404 not_found`
+- [x] Admins and storekeepers can use both endpoints; without a session they return `401`
+- [x] A generated migration adds the column; existing products are not archived
+- [x] Tests go through the HTTP interface
+- [x] The README documents the endpoints, the filter and the new error codes
